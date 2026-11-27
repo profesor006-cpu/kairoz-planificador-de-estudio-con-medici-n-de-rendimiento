@@ -1,0 +1,253 @@
+"""Persistencia local en SQLite (sqlite3) y datos de demostración para Kronova.
+
+Autor: Jcosmic
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from typing import Any
+
+import pandas as pd
+
+DEFAULT_DB_PATH = "data/kronova.db"
+
+
+def _conectar(ruta_db: str = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    os.makedirs(os.path.dirname(ruta_db) or ".", exist_ok=True)
+    conn = sqlite3.connect(ruta_db)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+
+def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
+    """Crea las tablas principales de Kronova si aún no existen."""
+    with _conectar(ruta_db) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS estudiantes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre TEXT NOT NULL,
+                carrera TEXT NOT NULL,
+                horas_disponibles_dia REAL NOT NULL DEFAULT 3.0,
+                franja_preferida TEXT NOT NULL DEFAULT 'Mañana',
+                es_demo INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS evaluaciones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                estudiante_id INTEGER NOT NULL,
+                materia TEXT NOT NULL,
+                tipo TEXT NOT NULL,
+                fecha_entrega TEXT NOT NULL,
+                porcentaje REAL NOT NULL,
+                dificultad INTEGER NOT NULL,
+                horas_estimadas REAL NOT NULL,
+                horas_completadas REAL NOT NULL DEFAULT 0.0,
+                completada INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS sesiones_estudio (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                estudiante_id INTEGER NOT NULL,
+                evaluacion_id INTEGER,
+                fecha TEXT NOT NULL,
+                franja_horaria TEXT NOT NULL,
+                duracion_horas REAL NOT NULL,
+                metodo_usado TEXT NOT NULL,
+                eficiencia INTEGER NOT NULL,
+                cumplida INTEGER NOT NULL DEFAULT 1,
+                FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id),
+                FOREIGN KEY (evaluacion_id) REFERENCES evaluaciones(id)
+            );
+            """
+        )
+
+
+def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
+    """Precarga 4 estudiantes de demostración con evaluaciones y sesiones si la BD está vacía."""
+    inicializar_db(ruta_db)
+    with _conectar(ruta_db) as conn:
+        total = conn.execute("SELECT COUNT(*) FROM estudiantes").fetchone()[0]
+        if total > 0:
+            return
+
+        estudiantes_demo = [
+            ("Camila Rojas", "Ingeniería en Sistemas", 3.5, "Mañana", 1),
+            ("Mateo Vargas", "Ciencia de Datos", 2.5, "Noche", 1),
+            ("Valentina Díaz", "Administración", 3.0, "Tarde", 1),
+            ("Diego Morales", "Ingeniería Industrial", 2.0, "Mañana", 1),
+        ]
+        cur = conn.cursor()
+        ids: list[int] = []
+        for est in estudiantes_demo:
+            cur.execute(
+                """
+                INSERT INTO estudiantes (nombre, carrera, horas_disponibles_dia, franja_preferida, es_demo)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                est,
+            )
+            ids.append(cur.lastrowid)
+
+        evaluaciones_demo = [
+            # Camila (id 1)
+            (ids[0], "Cálculo II", "Examen", "2026-12-05", 30.0, 5, 8.0, 2.0, 0),
+            (ids[0], "Programación en Python", "Proyecto", "2026-12-08", 25.0, 4, 6.0, 1.5, 0),
+            (ids[0], "Física I", "Taller", "2026-12-03", 15.0, 3, 4.0, 1.0, 0),
+            # Mateo (id 2)
+            (ids[1], "Estadística Aplicada", "Examen", "2026-12-04", 35.0, 4, 7.0, 1.0, 0),
+            (ids[1], "Bases de Datos", "Proyecto", "2026-12-07", 30.0, 3, 5.0, 0.0, 0),
+            # Valentina (id 3)
+            (ids[2], "Finanzas Corporativas", "Examen", "2026-12-06", 40.0, 4, 6.0, 2.0, 0),
+            (ids[2], "Marketing Digital", "Exposición", "2026-12-04", 20.0, 2, 3.0, 1.0, 0),
+            # Diego (id 4)
+            (ids[3], "Investigación de Operaciones", "Examen", "2026-12-03", 35.0, 5, 8.0, 0.5, 0),
+            (ids[3], "Control de Calidad", "Taller", "2026-12-05", 25.0, 3, 4.0, 0.0, 0),
+        ]
+        cur.executemany(
+            """
+            INSERT INTO evaluaciones
+                (estudiante_id, materia, tipo, fecha_entrega, porcentaje, dificultad,
+                 horas_estimadas, horas_completadas, completada)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            evaluaciones_demo,
+        )
+
+        sesiones_demo = [
+            # Sesiones de Camila (mejor eficiencia en Mañana)
+            (ids[0], 1, "2026-11-22", "Mañana", 2.0, "mixed", 5, 1),
+            (ids[0], 2, "2026-11-23", "Mañana", 1.5, "online videos", 4, 1),
+            (ids[0], 3, "2026-11-24", "Tarde", 1.0, "group study", 3, 1),
+            (ids[0], 1, "2026-11-25", "Noche", 1.5, "self-study", 2, 1),
+            # Sesiones de Mateo (mejor eficiencia en Noche)
+            (ids[1], 4, "2026-11-23", "Mañana", 1.0, "self-study", 2, 1),
+            (ids[1], 4, "2026-11-24", "Tarde", 1.5, "online videos", 3, 1),
+            (ids[1], 5, "2026-11-25", "Noche", 2.0, "mixed", 5, 1),
+            # Sesiones de Valentina (mejor eficiencia en Tarde)
+            (ids[2], 6, "2026-11-23", "Tarde", 2.0, "coaching", 5, 1),
+            (ids[2], 7, "2026-11-24", "Mañana", 1.0, "group study", 3, 1),
+            (ids[2], 6, "2026-11-25", "Noche", 1.0, "self-study", 2, 1),
+            # Sesiones de Diego (mejor eficiencia en Mañana)
+            (ids[3], 8, "2026-11-24", "Mañana", 1.5, "coaching", 4, 1),
+            (ids[3], 9, "2026-11-25", "Tarde", 1.0, "self-study", 3, 1),
+        ]
+        cur.executemany(
+            """
+            INSERT INTO sesiones_estudio
+                (estudiante_id, evaluacion_id, fecha, franja_horaria, duracion_horas,
+                 metodo_usado, eficiencia, cumplida)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            sesiones_demo,
+        )
+
+
+def obtener_estudiantes(ruta_db: str = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
+    """Devuelve todos los estudiantes registrados como lista de diccionarios."""
+    with _conectar(ruta_db) as conn:
+        rows = conn.execute("SELECT * FROM estudiantes ORDER BY id ASC").fetchall()
+        return [dict(r) for r in rows]
+
+
+def crear_estudiante(
+    nombre: str,
+    carrera: str,
+    horas_disponibles_dia: float,
+    franja_preferida: str = "Mañana",
+    ruta_db: str = DEFAULT_DB_PATH,
+) -> int:
+    """Crea un estudiante nuevo y retorna su ID."""
+    with _conectar(ruta_db) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO estudiantes (nombre, carrera, horas_disponibles_dia, franja_preferida, es_demo)
+            VALUES (?, ?, ?, ?, 0)
+            """,
+            (nombre.strip(), carrera.strip(), float(horas_disponibles_dia), franja_preferida),
+        )
+        return int(cur.lastrowid)
+
+
+def obtener_evaluaciones(
+    estudiante_id: int, ruta_db: str = DEFAULT_DB_PATH
+) -> list[dict[str, Any]]:
+    """Devuelve las evaluaciones de un estudiante ordenadas por fecha de entrega."""
+    with _conectar(ruta_db) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM evaluaciones
+            WHERE estudiante_id = ?
+            ORDER BY fecha_entrega ASC
+            """,
+            (estudiante_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def guardar_evaluacion(
+    estudiante_id: int, evaluacion: dict[str, Any], ruta_db: str = DEFAULT_DB_PATH
+) -> int:
+    """Inserta una nueva evaluación para un estudiante y retorna su ID."""
+    with _conectar(ruta_db) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO evaluaciones
+                (estudiante_id, materia, tipo, fecha_entrega, porcentaje, dificultad,
+                 horas_estimadas, horas_completadas, completada)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                estudiante_id,
+                evaluacion["materia"],
+                evaluacion["tipo"],
+                evaluacion["fecha_entrega"],
+                float(evaluacion["porcentaje"]),
+                int(evaluacion["dificultad"]),
+                float(evaluacion["horas_estimadas"]),
+                float(evaluacion.get("horas_completadas", 0.0)),
+                int(evaluacion.get("completada", 0)),
+            ),
+        )
+        return int(cur.lastrowid)
+
+
+def registrar_sesion(
+    estudiante_id: int, sesion: dict[str, Any], ruta_db: str = DEFAULT_DB_PATH
+) -> int:
+    """Registra una sesión de estudio (cumplida o no) y retorna su ID."""
+    with _conectar(ruta_db) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO sesiones_estudio
+                (estudiante_id, evaluacion_id, fecha, franja_horaria, duracion_horas,
+                 metodo_usado, eficiencia, cumplida)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                estudiante_id,
+                sesion.get("evaluacion_id"),
+                sesion["fecha"],
+                sesion["franja_horaria"],
+                float(sesion["duracion_horas"]),
+                sesion["metodo_usado"],
+                int(sesion["eficiencia"]),
+                int(sesion.get("cumplida", 1)),
+            ),
+        )
+        return int(cur.lastrowid)
+
+
+def obtener_sesiones_df(
+    estudiante_id: int | None = None, ruta_db: str = DEFAULT_DB_PATH
+) -> pd.DataFrame:
+    """Retorna las sesiones de estudio en un DataFrame de Pandas (de un estudiante o globales)."""
+    with _conectar(ruta_db) as conn:
+        if estudiante_id is not None:
+            query = "SELECT * FROM sesiones_estudio WHERE estudiante_id = ? ORDER BY fecha ASC"
+            return pd.read_sql_query(query, conn, params=(estudiante_id,))
+        return pd.read_sql_query("SELECT * FROM sesiones_estudio ORDER BY fecha ASC", conn)
