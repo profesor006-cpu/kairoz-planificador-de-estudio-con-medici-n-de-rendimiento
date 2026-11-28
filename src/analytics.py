@@ -204,8 +204,8 @@ def graficar_rendimiento_por_curso(
 
     ax.set_xlim(0, min(100, float(promedios.max()) + 10))
     ax.set_xlabel("Nota promedio (0–100)")
-    ax.set_title("Rendimiento promedio por carrera o curso", loc="left", pad=12)
-    ax.legend(frameon=False, loc="lower right")
+    ax.set_title("Rendimiento promedio por carrera o curso", loc="left", pad=14)
+    ax.legend(frameon=False, loc="upper right", bbox_to_anchor=(1.0, 1.11))
     _limpiar_ejes(ax, grid_axis="x")
     fig.tight_layout()
 
@@ -472,7 +472,7 @@ def graficar_eficiencia_horaria(
     ax.set_ylim(0, 5.8)
     ax.set_ylabel("Eficiencia promedio (1–5)")
     ax.set_title(
-        f"Tus horas más eficientes — mejor franja: {mejor_franja}",
+        f"Tus horas más eficientes (mejor franja: {mejor_franja})",
         loc="left",
         pad=12,
     )
