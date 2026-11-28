@@ -1,0 +1,11 @@
+# Configuración visual oficial de Kronova
+# Basada en Kronova_Identidad_Visual_v1.pdf (pág. 10)
+# Autor: Jcosmic
+
+[theme]
+base = "light"
+primaryColor = "#25285F"
+backgroundColor = "#F6F7FC"
+secondaryBackgroundColor = "#DCDDF2"
+textColor = "#1E2150"
+font = "sans serif"
