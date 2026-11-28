@@ -198,16 +198,16 @@ NOTA_POR_TIPO: dict[str, str] = {
 }
 
 
-def _normalizar(texto: str) -> str:
+def normalizar(texto: str) -> str:
     """Pasa a minúsculas, quita tildes (y la ñ) y colapsa espacios."""
     texto = unicodedata.normalize("NFD", texto.lower())
     texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")
     return " ".join(texto.split())
 
 
-def _detectar_area(materia: str) -> str:
+def detectar_area(materia: str) -> str:
     """Devuelve el área de estudio de una materia, o AREA_GENERAL si no coincide."""
-    texto = _normalizar(materia)
+    texto = normalizar(materia)
     if not texto:
         return AREA_GENERAL
     for area, claves in PALABRAS_CLAVE.items():
@@ -217,7 +217,7 @@ def _detectar_area(materia: str) -> str:
     return AREA_GENERAL
 
 
-def _nivel_dificultad(dificultad: int) -> int:
+def nivel_dificultad(dificultad: int) -> int:
     """0 = baja (1-2), 1 = media (3), 2 = alta (4-5). Valores fuera de 1-5 se ajustan."""
     dificultad = max(1, min(5, int(dificultad)))
     if dificultad <= 2:
@@ -233,9 +233,9 @@ def recomendar_metodo(materia: str, dificultad: int, tipo: str) -> dict[str, str
     Detecta el área de la materia por palabras clave y combina área y dificultad.
     Retorna: {"area", "modalidad", "tecnica", "metodo", "motivo"}.
     """
-    area = _detectar_area(materia)
-    modalidad, tecnica, metodo, motivo = RECOMENDACIONES[area][_nivel_dificultad(dificultad)]
-    nota = NOTA_POR_TIPO.get(_normalizar(tipo), "")
+    area = detectar_area(materia)
+    modalidad, tecnica, metodo, motivo = RECOMENDACIONES[area][nivel_dificultad(dificultad)]
+    nota = NOTA_POR_TIPO.get(normalizar(tipo), "")
     return {
         "area": area,
         "modalidad": modalidad,
@@ -243,8 +243,6 @@ def recomendar_metodo(materia: str, dificultad: int, tipo: str) -> dict[str, str
         "metodo": metodo,
         "motivo": f"{motivo} {nota}".strip(),
     }
-
-
 
 
 def a_evaluacion(datos: dict[str, Any]) -> Evaluacion:
