@@ -55,7 +55,7 @@ with tab_evals:
     if evals:
         st.dataframe(evals, use_container_width=True)
         ejemplo = evals[0]
-        rec = recomendar_metodo(ejemplo["dificultad"], ejemplo["tipo"])
+        rec = recomendar_metodo(ejemplo["materia"], ejemplo["dificultad"], ejemplo["tipo"])
         st.success(
             f"**Sugerencia para {ejemplo['materia']}:** modalidad `{rec['modalidad']}` "
             f"({rec['tecnica']}). {rec['motivo']}"
