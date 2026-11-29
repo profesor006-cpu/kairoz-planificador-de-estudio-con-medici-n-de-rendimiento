@@ -10,8 +10,8 @@ COPY ../requirements.txt .
 # Instalar dependencias especificadas en requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Exponer puerto 8000 del contenedor
-EXPOSE 8000
+# Exponer puerto 8501 del contenedor
+EXPOSE 8501
 
 # Inicializar servidor fastAPI para visualizar swagger
-# CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/src"]
+# CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8501", "--reload", "--reload-dir", "/src"]
