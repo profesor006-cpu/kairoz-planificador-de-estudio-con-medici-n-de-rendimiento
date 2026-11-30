@@ -212,6 +212,8 @@ def obtener_estudiantes(ruta_db: str = DEFAULT_DB_PATH) -> list[dict[str, Any]]:
 
 def crear_estudiante(
     nombre: str,
+    correo: str,
+    hash_contrasena: str,
     carrera: str,
     horas_disponibles_dia: float,
     franja_preferida: str = "Mañana",
@@ -222,11 +224,19 @@ def crear_estudiante(
         cur = conn.execute(
             """
             INSERT INTO estudiantes (nombre, carrera, horas_disponibles_dia, franja_preferida, es_demo)
-            VALUES (?, ?, ?, ?, 0)
+            VALUES (?, ?, ?, ?, ?, ?, 0)
             """,
-            (nombre.strip(), carrera.strip(), float(horas_disponibles_dia), franja_preferida),
+            (
+                nombre.strip(),
+                correo.strip().lower(),
+                hash_contrasena,
+                carrera.strip(),
+                float(horas_disponibles_dia),
+                franja_preferida,
+            ),
         )
         return int(cur.lastrowid)
+
 
 
 def obtener_evaluaciones(
