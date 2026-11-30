@@ -43,6 +43,7 @@ def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
                 estudiante_id INTEGER NOT NULL,
                 nombre TEXT UNIQUE NOT NULL,
                 prioridad INTEGER NOT NULL,
+
                 UNIQUE(estudiante_id, nombre),
                 FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id) ON DELETE CASCADE
             );
@@ -102,12 +103,45 @@ def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
         for est in estudiantes_demo:
             cur.execute(
                 """
-                INSERT INTO estudiantes (nombre, carrera, horas_disponibles_dia, franja_preferida, es_demo)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO estudiantes (
+                    nombre, correo, hash_contrasena, carrera,
+                    horas_disponibles_dia, franja_preferida, es_demo
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 est,
             )
             ids.append(cur.lastrowid)
+
+        materias_demo = [
+            # Camila (ids[0])
+            (ids[0], "Cálculo II", 5),
+            (ids[0], "Programación en Python", 4),
+            (ids[0], "Física I", 3),
+
+            # Mateo (ids[1])
+            (ids[1], "Estadística Aplicada", 5),
+            (ids[1], "Bases de Datos", 4),
+
+            # Valentina (ids[2])
+            (ids[2], "Finanzas Corporativas", 5),
+            (ids[2], "Marketing Digital", 3),
+
+            # Diego (ids[3])
+            (ids[3], "Investigación de Operaciones", 5),
+            (ids[3], "Control de Calidad", 3),
+        ]
+
+        mapa_materias:dict[tuple[int, str], int] = {}
+        for estudiante_id, nombre_materia, prioridad in materias_demo:
+            cur.execute(
+                """
+                INSERT INTO materias(estudiante_id, nombre, prioridad)
+                VALUES(?, ?, ?)
+                """,
+                (estudiante_id, nombre_materia, prioridad)
+            )
+            mapa_materias[(estudiante_id, nombre_materia)] =int(cur.lastrowid)
 
         evaluaciones_demo = [
             # Camila (id 1)
