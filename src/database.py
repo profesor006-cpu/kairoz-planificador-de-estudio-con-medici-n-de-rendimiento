@@ -262,13 +262,15 @@ def obtener_o_crear_materia(
 def obtener_evaluaciones(
     estudiante_id: int, ruta_db: str = DEFAULT_DB_PATH
 ) -> list[dict[str, Any]]:
-    """Devuelve las evaluaciones de un estudiante ordenadas por fecha de entrega."""
+    """Devuelve las evaluaciones de un estudiante con el nombre y prioridad de su materia"""
     with _conectar(ruta_db) as conn:
         rows = conn.execute(
             """
-            SELECT * FROM evaluaciones
-            WHERE estudiante_id = ?
-            ORDER BY fecha_entrega ASC
+            SELECT e.*, m.nombre AS materia, m.prioridad AS prioridad_materia
+            FROM evaluaciones e
+            INNER JOIN materias m ON e.materia_id = m.id
+            WHERE e.estudiante_id = ?
+            ORDER BY e.fecha_entrega ASC
             """,
             (estudiante_id,),
         ).fetchall()
