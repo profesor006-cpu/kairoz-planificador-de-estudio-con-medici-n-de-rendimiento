@@ -145,25 +145,28 @@ def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
 
         evaluaciones_demo = [
             # Camila (id 1)
-            (ids[0], "Cálculo II", "Examen", "2026-12-05", 30.0, 5, 8.0, 2.0, 0),
-            (ids[0], "Programación en Python", "Proyecto", "2026-12-08", 25.0, 4, 6.0, 1.5, 0),
-            (ids[0], "Física I", "Taller", "2026-12-03", 15.0, 3, 4.0, 1.0, 0),
+            (ids[0], mapa_materias[(ids[0], "Cálculo II")], "Examen", "2026-12-05", 30.0, 5, 8.0, 2.0, 0),
+            (ids[0], mapa_materias[(ids[0], "Programación en Python")], "Proyecto", "2026-12-08", 25.0, 4, 6.0, 1.5, 0),
+            (ids[0], mapa_materias[(ids[0], "Física I")], "Taller", "2026-12-03", 15.0, 3, 4.0, 1.0, 0),
+
             # Mateo (id 2)
-            (ids[1], "Estadística Aplicada", "Examen", "2026-12-04", 35.0, 4, 7.0, 1.0, 0),
-            (ids[1], "Bases de Datos", "Proyecto", "2026-12-07", 30.0, 3, 5.0, 0.0, 0),
+            (ids[1], mapa_materias[(ids[1], "Estadística Aplicada")], "Examen", "2026-12-04", 35.0, 4, 7.0, 1.0, 0),
+            (ids[1], mapa_materias[(ids[1], "Bases de Datos")], "Proyecto", "2026-12-07", 30.0, 3, 5.0, 0.0, 0),
+
             # Valentina (id 3)
-            (ids[2], "Finanzas Corporativas", "Examen", "2026-12-06", 40.0, 4, 6.0, 2.0, 0),
-            (ids[2], "Marketing Digital", "Exposición", "2026-12-04", 20.0, 2, 3.0, 1.0, 0),
+            (ids[2], mapa_materias[(ids[2], "Finanzas Corporativas")], "Examen", "2026-12-06", 40.0, 4, 6.0, 2.0, 0),
+            (ids[2], mapa_materias[(ids[2], "Marketing Digital")], "Exposición", "2026-12-04", 20.0, 2, 3.0, 1.0, 0),
+
             # Diego (id 4)
-            (ids[3], "Investigación de Operaciones", "Examen", "2026-12-03", 35.0, 5, 8.0, 0.5, 0),
-            (ids[3], "Control de Calidad", "Taller", "2026-12-05", 25.0, 3, 4.0, 0.0, 0),
+            (ids[3], mapa_materias[(ids[3], "Investigación de Operaciones")], "Examen", "2026-12-03", 35.0, 5, 8.0, 0.5, 0),
+            (ids[3], mapa_materias[(ids[3], "Control de Calidad")], "Taller", "2026-12-05", 25.0, 3, 4.0, 0.0, 0),
         ]
         cur.executemany(
             """
             INSERT INTO evaluaciones
-                (estudiante_id, materia, tipo, fecha_entrega, porcentaje, dificultad,
+                (estudiante_id, materia_id, tipo, descripcion, fecha_entrega, porcentaje, calificacion, dificultad,
                  horas_estimadas, horas_completadas, completada)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             evaluaciones_demo,
         )
