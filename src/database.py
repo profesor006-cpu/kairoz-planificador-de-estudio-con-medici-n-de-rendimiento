@@ -237,7 +237,27 @@ def crear_estudiante(
         )
         return int(cur.lastrowid)
 
+def obtener_o_crear_materia(
+    estudiante_id: int,
+    nombre: str,
+    prioridad: int = 3,
+    ruta_db: str = DEFAULT_DB_PATH,
+) -> int:
+    # Obtiene el ID de una materia del estudiante o la crea si no existe.
+    nombre_limpio = nombre.strip()
+    with _conectar(ruta_db) as conn:
+        row = conn.execute(
+            "SELECT id FROM materias WHERE estudiante_id = ? AND nombre = ?",
+            (estudiante_id, nombre_limpio),
+        ).fetchone()
+        if row:
+            return int(row["id"])
 
+        cur = conn.execute(
+            "INSERT INTO materias (estudiante_id, nombre, prioridad) VALUES (?, ?, ?)",
+            (estudiante_id, nombre_limpio, int(prioridad)),
+        )
+        return int(cur.lastrowid)
 
 def obtener_evaluaciones(
     estudiante_id: int, ruta_db: str = DEFAULT_DB_PATH
@@ -259,20 +279,32 @@ def guardar_evaluacion(
     estudiante_id: int, evaluacion: dict[str, Any], ruta_db: str = DEFAULT_DB_PATH
 ) -> int:
     """Inserta una nueva evaluación para un estudiante y retorna su ID."""
+    materia_id = evaluacion.get("materia_id")
+    if materia_id is None:
+        materia_id = obtener_o_crear_materia(
+            estudiante_id,
+            evaluacion["materia"],
+            int(evaluacion.get("prioridad_materia", 3)),
+            ruta_db=ruta_db,
+        )
+
     with _conectar(ruta_db) as conn:
         cur = conn.execute(
             """
             INSERT INTO evaluaciones
-                (estudiante_id, materia, tipo, fecha_entrega, porcentaje, dificultad,
-                 horas_estimadas, horas_completadas, completada)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (estudiante_id, materia_id, tipo, descripcion, fecha_entrega,
+                 porcentaje, calificacion, dificultad, horas_estimadas,
+                 horas_completadas, completada)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 estudiante_id,
-                evaluacion["materia"],
+                int(materia_id),
                 evaluacion["tipo"],
+                evaluacion.get("descripcion", f"{evaluacion['tipo']} de {evaluacion.get('materia', '')}").strip(),
                 evaluacion["fecha_entrega"],
                 float(evaluacion["porcentaje"]),
+                float(evaluacion["calificacion"]) if evaluacion.get("calificacion") is not None else None,
                 int(evaluacion["dificultad"]),
                 float(evaluacion["horas_estimadas"]),
                 float(evaluacion.get("horas_completadas", 0.0)),
