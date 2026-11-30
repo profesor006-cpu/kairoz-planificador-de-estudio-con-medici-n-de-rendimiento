@@ -31,8 +31,8 @@ def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nombre TEXT NOT NULL,
                 correo TEXT NOT NULL,
-                carrera TEXT NOT NULL,
                 hash_contrasena TEXT NOT NULL,
+                carrera TEXT NOT NULL,
                 horas_disponibles_dia REAL NOT NULL DEFAULT 3.0,
                 franja_preferida TEXT NOT NULL DEFAULT 'Mañana',
                 es_demo INTEGER NOT NULL DEFAULT 0
@@ -92,10 +92,10 @@ def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
             return
 
         estudiantes_demo = [
-            ("Camila Rojas", "Ingeniería en Sistemas", 3.5, "Mañana", 1),
-            ("Mateo Vargas", "Ciencia de Datos", 2.5, "Noche", 1),
-            ("Valentina Díaz", "Administración", 3.0, "Tarde", 1),
-            ("Diego Morales", "Ingeniería Industrial", 2.0, "Mañana", 1),
+            ("Camila Rojas", "camila@example.com", "123456Y", "Ingeniería en Sistemas", 3.5, "Mañana", 1),
+            ("Mateo Vargas", "mateo@example.com", "123456Y", "Ciencia de Datos", 2.5, "Noche", 1),
+            ("Valentina Díaz", "valentina@example.com", "123456Y", "Administración", 3.0, "Tarde", 1),
+            ("Diego Morales", "diego@example.com", "123456Y", "Ingeniería Industrial", 2.0, "Mañana", 1),
         ]
         cur = conn.cursor()
         ids: list[int] = []
