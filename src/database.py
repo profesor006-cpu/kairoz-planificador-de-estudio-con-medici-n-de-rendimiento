@@ -44,7 +44,7 @@ def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
                 nombre TEXT UNIQUE NOT NULL,
                 prioridad INTEGER NOT NULL,
 
-                UNIQUE(estudiante_id, nombre),
+                UNIQUE(estudiante_id),
                 FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id) ON DELETE CASCADE
             );
 
@@ -223,7 +223,8 @@ def crear_estudiante(
     with _conectar(ruta_db) as conn:
         cur = conn.execute(
             """
-            INSERT INTO estudiantes (nombre, carrera, horas_disponibles_dia, franja_preferida, es_demo)
+            INSERT INTO estudiantes (nombre, correo, hash_contrasena, carrera, horas_disponibles_dia, 
+                                     franja_preferida, es_demo)
             VALUES (?, ?, ?, ?, ?, ?, 0)
             """,
             (
