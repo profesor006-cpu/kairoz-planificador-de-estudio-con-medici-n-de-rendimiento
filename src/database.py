@@ -30,24 +30,38 @@ def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
             CREATE TABLE IF NOT EXISTS estudiantes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nombre TEXT NOT NULL,
+                correo TEXT NOT NULL,
                 carrera TEXT NOT NULL,
+                hash_contrasena TEXT NOT NULL,
                 horas_disponibles_dia REAL NOT NULL DEFAULT 3.0,
                 franja_preferida TEXT NOT NULL DEFAULT 'Mañana',
                 es_demo INTEGER NOT NULL DEFAULT 0
             );
 
+            CREATE TABLE IF NOT EXISTS materias(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                estudiante_id INTEGER NOT NULL,
+                nombre TEXT UNIQUE NOT NULL,
+                prioridad INTEGER NOT NULL,
+                UNIQUE(estudiante_id, nombre),
+                FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id) ON DELETE CASCADE
+            );
+
             CREATE TABLE IF NOT EXISTS evaluaciones (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 estudiante_id INTEGER NOT NULL,
-                materia TEXT NOT NULL,
+                materia_id INTEGER NOT NULL,
                 tipo TEXT NOT NULL,
+                descripcion TEXT NOT NULL,
                 fecha_entrega TEXT NOT NULL,
                 porcentaje REAL NOT NULL,
+                calificacion REAL CHECK((calificacion >= 0.00 AND calificacion <= 20.00) OR (calificacion >= 0.00 AND calificacion <= 10.00)), -- considerar nota entre 0 y 10 o 0 y 20
                 dificultad INTEGER NOT NULL,
                 horas_estimadas REAL NOT NULL,
                 horas_completadas REAL NOT NULL DEFAULT 0.0,
                 completada INTEGER NOT NULL DEFAULT 0,
-                FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id)
+                FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id) ON DELETE CASCADE,
+                FOREIGN KEY (materia_id) REFERENCES materias(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS sesiones_estudio (
@@ -56,12 +70,14 @@ def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
                 evaluacion_id INTEGER,
                 fecha TEXT NOT NULL,
                 franja_horaria TEXT NOT NULL,
+                hora_inicio TEXT,
+                hora_fin TEXT,
                 duracion_horas REAL NOT NULL,
                 metodo_usado TEXT NOT NULL,
                 eficiencia INTEGER NOT NULL,
-                cumplida INTEGER NOT NULL DEFAULT 1,
-                FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id),
-                FOREIGN KEY (evaluacion_id) REFERENCES evaluaciones(id)
+                cumplida BOOLEAN NOT NULL DEFAULT TRUE,
+                FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id) ON DELETE CASCADE,
+                FOREIGN KEY (evaluacion_id) REFERENCES evaluaciones(id) ON DELETE SET NULL
             );
             """
         )
