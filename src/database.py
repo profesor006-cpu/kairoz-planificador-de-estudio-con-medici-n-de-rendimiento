@@ -262,7 +262,7 @@ def obtener_o_crear_materia(
 def obtener_evaluaciones(
     estudiante_id: int, ruta_db: str = DEFAULT_DB_PATH
 ) -> list[dict[str, Any]]:
-    """Devuelve las evaluaciones de un estudiante con el nombre y prioridad de su materia"""
+    """Retorna las evaluaciones de un estudiante con el nombre y prioridad de su materia"""
     with _conectar(ruta_db) as conn:
         rows = conn.execute(
             """
@@ -280,7 +280,7 @@ def obtener_evaluaciones(
 def guardar_evaluacion(
     estudiante_id: int, evaluacion: dict[str, Any], ruta_db: str = DEFAULT_DB_PATH
 ) -> int:
-    """Inserta una nueva evaluación para un estudiante y retorna su ID."""
+    """Inserta una nueva evaluación para un estudiante y retorna su ID"""
     materia_id = evaluacion.get("materia_id")
     if materia_id is None:
         materia_id = obtener_o_crear_materia(
@@ -324,15 +324,17 @@ def registrar_sesion(
         cur = conn.execute(
             """
             INSERT INTO sesiones_estudio
-                (estudiante_id, evaluacion_id, fecha, franja_horaria, duracion_horas,
-                 metodo_usado, eficiencia, cumplida)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (estudiante_id, evaluacion_id, fecha, franja_horaria, hora_inicio, hora_fin,
+                 duracion_horas,metodo_usado, eficiencia, cumplida)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (
+           (
                 estudiante_id,
                 sesion.get("evaluacion_id"),
                 sesion["fecha"],
                 sesion["franja_horaria"],
+                sesion.get("hora_inicio"),
+                sesion.get("hora_fin"),
                 float(sesion["duracion_horas"]),
                 sesion["metodo_usado"],
                 int(sesion["eficiencia"]),
