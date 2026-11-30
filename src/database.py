@@ -173,28 +173,31 @@ def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
 
         sesiones_demo = [
             # Sesiones de Camila (mejor eficiencia en Mañana)
-            (ids[0], 1, "2026-11-22", "Mañana", 2.0, "mixed", 5, 1),
-            (ids[0], 2, "2026-11-23", "Mañana", 1.5, "online videos", 4, 1),
-            (ids[0], 3, "2026-11-24", "Tarde", 1.0, "group study", 3, 1),
-            (ids[0], 1, "2026-11-25", "Noche", 1.5, "self-study", 2, 1),
+            (ids[0], 1, "2026-11-22", "Mañana", "08:00", "10:00", 2.0, "mixed", 5, 1),
+            (ids[0], 2, "2026-11-23", "Mañana", "09:00", "10:30", 1.5, "online videos", 4, 1),
+            (ids[0], 3, "2026-11-24", "Tarde", "15:00", "16:00", 1.0, "group study", 3, 1),
+            (ids[0], 1, "2026-11-25", "Noche", "20:00", "21:30", 1.5, "self-study", 2, 1),
+
             # Sesiones de Mateo (mejor eficiencia en Noche)
-            (ids[1], 4, "2026-11-23", "Mañana", 1.0, "self-study", 2, 1),
-            (ids[1], 4, "2026-11-24", "Tarde", 1.5, "online videos", 3, 1),
-            (ids[1], 5, "2026-11-25", "Noche", 2.0, "mixed", 5, 1),
+            (ids[1], 4, "2026-11-23", "Mañana", "08:30", "09:30", 1.0, "self-study", 2, 1),
+            (ids[1], 4, "2026-11-24", "Tarde", "16:00", "17:30", 1.5, "online videos", 3, 1),
+            (ids[1], 5, "2026-11-25", "Noche", "20:00", "22:00", 2.0, "mixed", 5, 1),
+
             # Sesiones de Valentina (mejor eficiencia en Tarde)
-            (ids[2], 6, "2026-11-23", "Tarde", 2.0, "coaching", 5, 1),
-            (ids[2], 7, "2026-11-24", "Mañana", 1.0, "group study", 3, 1),
-            (ids[2], 6, "2026-11-25", "Noche", 1.0, "self-study", 2, 1),
+            (ids[2], 6, "2026-11-23", "Tarde", "14:00", "16:00", 2.0, "coaching", 5, 1),
+            (ids[2], 7, "2026-11-24", "Mañana", "10:00", "11:00", 1.0, "group study", 3, 1),
+            (ids[2], 6, "2026-11-25", "Noche", "19:30", "20:30", 1.0, "self-study", 2, 1),
+
             # Sesiones de Diego (mejor eficiencia en Mañana)
-            (ids[3], 8, "2026-11-24", "Mañana", 1.5, "coaching", 4, 1),
-            (ids[3], 9, "2026-11-25", "Tarde", 1.0, "self-study", 3, 1),
+            (ids[3], 8, "2026-11-24", "Mañana", "07:30", "09:00", 1.5, "coaching", 4, 1),
+            (ids[3], 9, "2026-11-25", "Tarde", "15:00", "16:00", 1.0, "self-study", 3, 1),
         ]
         cur.executemany(
             """
             INSERT INTO sesiones_estudio
-                (estudiante_id, evaluacion_id, fecha, franja_horaria, duracion_horas,
-                 metodo_usado, eficiencia, cumplida)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (estudiante_id, evaluacion_id, fecha, franja_horaria, hora_inicio,
+                 hora_fin, duracion_horas, metodo_usado, eficiencia, cumplida)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             sesiones_demo,
         )
