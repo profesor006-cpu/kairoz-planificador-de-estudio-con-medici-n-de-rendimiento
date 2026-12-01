@@ -265,10 +265,10 @@ def obtener_estudiante_por_id(id:int, ruta_db: str = DEFAULT_DB_PATH)->dict[str,
             FROM estudiantes
             WHERE id = ?;
             """,
-            (id)
+            (id,)
         ).fetchone()
 
-    return dict(estudiante)
+    return dict(estudiante) if estudiante else None
 
 def obtener_o_crear_materia(
     estudiante_id: int,
@@ -276,7 +276,7 @@ def obtener_o_crear_materia(
     prioridad: int = 3,
     ruta_db: str = DEFAULT_DB_PATH,
 ) -> int:
-    # Obtiene el ID de una materia del estudiante o la crea si no existe
+    # Obtiene el ID de una materia del estudiante o la crea si no existe.
     nombre_limpio = nombre.strip()
     with _conectar(ruta_db) as conn:
         row = conn.execute(
