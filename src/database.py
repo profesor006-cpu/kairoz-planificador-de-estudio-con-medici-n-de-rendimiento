@@ -1,6 +1,6 @@
 """Persistencia local en SQLite (sqlite3) y datos de demostración para Kronova.
 
-Autores: Jcosmic, Yosgluis
+Autores: Jcosmic
 
 """
 
@@ -16,6 +16,7 @@ DEFAULT_DB_PATH = "data/kronova.db"
 
 
 def _conectar(ruta_db: str = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    # Realiza conexión con la base de datos
     os.makedirs(os.path.dirname(ruta_db) or ".", exist_ok=True)
     conn = sqlite3.connect(ruta_db)
     conn.row_factory = sqlite3.Row
@@ -275,7 +276,7 @@ def obtener_o_crear_materia(
     prioridad: int = 3,
     ruta_db: str = DEFAULT_DB_PATH,
 ) -> int:
-    # Obtiene el ID de una materia del estudiante o la crea si no existe.
+    # Obtiene el ID de una materia del estudiante o la crea si no existe
     nombre_limpio = nombre.strip()
     with _conectar(ruta_db) as conn:
         row = conn.execute(
