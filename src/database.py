@@ -309,6 +309,30 @@ def obtener_evaluaciones(
         ).fetchall()
         return [dict(r) for r in rows]
 
+def registrar_calificacion(ID_evaluacion: int, ID_estudiante:int, ID_materia, calificacion:float, ruta_db:str = DEFAULT_DB_PATH):
+    # Registra la calificación de una evaluación
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            UPDATE evaluaciones
+            SET calificacion = ? 
+            WHERE id = ? AND estudiante_id = ? AND materia_id = ?
+            """,
+            (calificacion, ID_evaluacion, ID_estudiante, ID_materia)
+        )
+
+def actualizar_estado_evaluacion(ID_evaluacion:int, ID_estudiante:int, ID_materia:int, estado:int, ruta_db:str=DEFAULT_DB_PATH):
+    # Actualiza el estado de una evaluación de 'Pendiente' a 'Completada'
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            UPDATE evaluaciones
+            SET completada = ?
+            WHERE id = ? AND estudiante_id = ? AND materia_id = ?
+            """,
+            (estado, ID_evaluacion, ID_estudiante, ID_materia)
+        )
+
 
 def guardar_evaluacion(
     estudiante_id: int, evaluacion: dict[str, Any], ruta_db: str = DEFAULT_DB_PATH
