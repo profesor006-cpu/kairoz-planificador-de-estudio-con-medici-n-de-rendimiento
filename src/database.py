@@ -1,6 +1,6 @@
 """Persistencia local en SQLite (sqlite3) y datos de demostración para Kronova.
 
-Autores: Jcosmic, Yosgluis
+Autor: Jcosmic
 
 """
 

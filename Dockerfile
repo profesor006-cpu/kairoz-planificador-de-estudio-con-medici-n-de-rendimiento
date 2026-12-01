@@ -1,3 +1,6 @@
+# Dockerfile que define contenedor de apliación
+# Autor: Yosgluis
+
 # Usar Python 3.12
 FROM python:3.12-alpine
 
