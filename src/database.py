@@ -239,7 +239,7 @@ def crear_estudiante(
         return int(cur.lastrowid)
 
 
-def obtener_estudiante_por_correo(correo:str, ruta_db: str = DEFAULT_DB_PATH)->list[dict[str, Any]]:
+def obtener_estudiante_por_correo(correo:str, ruta_db: str = DEFAULT_DB_PATH)->list[dict[str, Any]] | None:
     # Retorna un estudiante filtrando la tabla por correo
     with _conectar(ruta_db) as conn:
         estudiantes = conn.execute(
