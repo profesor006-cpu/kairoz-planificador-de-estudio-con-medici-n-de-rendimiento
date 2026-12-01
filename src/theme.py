@@ -1,6 +1,7 @@
 """Tema visual de Kronova para Streamlit: paleta, tipografía, modo claro/oscuro y logos.
 
-Autor: Jose (rama feat/ui-streamlit)
+Autor base: Jose (rama feat/ui-streamlit)
+Pulido táctil e interacciones CSS (rama feat/ui-polish): Jcosmic
 Basado en la Guía de identidad visual v1 (assets/ contiene los SVG de marca).
 """
 
@@ -27,6 +28,7 @@ TEMAS: dict[str, dict[str, str]] = {
     "claro": {
         "fondo": ESCARCHA,
         "superficie": SUPERFICIE_CLARA,
+        "tarjeta_fondo": "#FBFBFE",
         "texto": TEXTO,
         "titulo": INDIGO,
         "suave": PIZARRA,
@@ -34,10 +36,18 @@ TEMAS: dict[str, dict[str, str]] = {
         "boton": INDIGO,
         "boton_texto": ESCARCHA,
         "acento": GLACIAR,
+        "sombra_contacto": "rgba(37, 40, 95, 0.08)",
+        "sombra_difusa": "rgba(37, 40, 95, 0.10)",
+        "sombra_hover": "rgba(37, 40, 95, 0.16)",
+        "sombra_interna": "rgba(37, 40, 95, 0.16)",
+        "brillo_superior": "rgba(255, 255, 255, 0.30)",
+        "hover_suave": "rgba(63, 91, 155, 0.10)",
+        "foco_anillo": "rgba(111, 168, 232, 0.35)",
     },
     "oscuro": {
         "fondo": INDIGO,
         "superficie": TEXTO,
+        "tarjeta_fondo": TEXTO,
         "texto": ESCARCHA,
         "titulo": ESCARCHA,
         "suave": NIEBLA,
@@ -45,6 +55,13 @@ TEMAS: dict[str, dict[str, str]] = {
         "boton": GLACIAR,
         "boton_texto": TEXTO,
         "acento": GLACIAR,
+        "sombra_contacto": "rgba(10, 12, 34, 0.34)",
+        "sombra_difusa": "rgba(10, 12, 34, 0.42)",
+        "sombra_hover": "rgba(10, 12, 34, 0.56)",
+        "sombra_interna": "rgba(10, 12, 34, 0.48)",
+        "brillo_superior": "rgba(246, 247, 252, 0.14)",
+        "hover_suave": "rgba(142, 140, 216, 0.16)",
+        "foco_anillo": "rgba(111, 168, 232, 0.42)",
     },
 }
 
@@ -60,7 +77,23 @@ CSS = Template(
     """
 @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=IBM+Plex+Sans:wght@400;500&display=swap');
 
-/* Base */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes kronova-asentar {
+  from { opacity:0; transform:scale(0.98); }
+  to { opacity:1; transform:scale(1); }
+}
+
+@keyframes kronova-fade {
+  from { opacity:0; }
+  to { opacity:1; }
+}
+
+/* Base y ergonomía */
+html, body { overscroll-behavior:none; }
 .stApp { background:$fondo; color:$texto; font-family:'IBM Plex Sans',sans-serif; }
 .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button,
 .stApp td, .stApp th, .stApp [data-testid="stMarkdownContainer"] { font-family:'IBM Plex Sans',sans-serif; }
@@ -71,7 +104,10 @@ CSS = Template(
 .stApp small { color:$suave; }
 .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp [data-testid="stMetricValue"] {
   font-family:'Bricolage Grotesque',sans-serif !important; color:$titulo !important; font-weight:600; }
+.stApp h1, .stApp h2, .stApp h3 { text-wrap:balance; }
 .stApp h1 { font-weight:800; font-size:2rem; }
+.stApp [data-testid="stMetricValue"], .stApp [data-testid="stTable"] td {
+  font-variant-numeric:tabular-nums; }
 .stApp .block-container { max-width:1100px; padding-top:2.5rem; }
 .stApp hr { border-color:$borde; }
 
@@ -82,40 +118,115 @@ CSS = Template(
 [data-testid="collapsedControl"] * { color:$texto !important; }
 #MainMenu, footer { visibility:hidden; }
 
-/* Botones */
+/* Botones táctiles (respuesta asimétrica: 220ms spring en reposo/hover, 85ms seco al clic) */
+.stApp button {
+  min-height:44px;
+  touch-action:manipulation;
+  user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.stApp button:focus-visible { outline:2px solid $acento; outline-offset:2px; }
+
 .stApp button[data-testid^="stBaseButton-primary"], .stApp button[kind="primary"] {
-  background:$boton; border:1px solid $boton; border-radius:10px; }
+  background:$boton;
+  border:1px solid $boton;
+  border-radius:10px;
+  box-shadow:inset 0 1px 0 $brillo_superior, 0 1px 2px $sombra_contacto, 0 4px 10px $sombra_difusa;
+  transition:transform 220ms var(--ease-spring), box-shadow 220ms var(--ease-out),
+    filter 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
 .stApp button[data-testid^="stBaseButton-primary"] *, .stApp button[kind="primary"] * {
   color:$boton_texto !important; }
+.stApp button[data-testid^="stBaseButton-primary"]:active:not(:disabled),
+.stApp button[kind="primary"]:active:not(:disabled) {
+  transform:translateY(0.5px) scale(0.965);
+  box-shadow:inset 0 1px 3px $sombra_interna;
+  transition:transform 85ms var(--ease-out), box-shadow 85ms var(--ease-out);
+}
+
 .stApp button[data-testid^="stBaseButton-secondary"], .stApp button[kind="secondary"] {
-  background:transparent; border:1px solid $borde; border-radius:10px; }
+  background:transparent;
+  border:1px solid $borde;
+  border-radius:10px;
+  transition:transform 210ms var(--ease-spring), background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out), box-shadow 210ms var(--ease-out);
+}
 .stApp button[data-testid^="stBaseButton-secondary"] *, .stApp button[kind="secondary"] * {
   color:$texto !important; }
-[data-testid="stSidebar"] button[data-testid^="stBaseButton-secondary"] { border-color:transparent; justify-content:flex-start; }
-[data-testid="stSidebar"] button[data-testid^="stBaseButton-primary"] { justify-content:flex-start; }
-.stApp button { min-height:44px; }
+.stApp button[data-testid^="stBaseButton-secondary"]:active:not(:disabled),
+.stApp button[kind="secondary"]:active:not(:disabled) {
+  transform:translateY(0.5px) scale(0.97);
+  box-shadow:inset 0 1px 2px $sombra_interna;
+  transition:transform 85ms var(--ease-out), box-shadow 85ms var(--ease-out);
+}
 
-/* Entradas */
+[data-testid="stSidebar"] button[data-testid^="stBaseButton-secondary"] {
+  border-color:transparent; justify-content:flex-start; }
+[data-testid="stSidebar"] button[data-testid^="stBaseButton-primary"] {
+  justify-content:flex-start; }
+
+/* Entradas y foco claro */
 .stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp [data-baseweb="textarea"],
-.stApp [data-baseweb="select"] > div { background-color:$superficie !important; border-color:$borde !important; border-radius:10px; }
+.stApp [data-baseweb="select"] > div {
+  background-color:$superficie !important;
+  border-color:$borde !important;
+  border-radius:10px;
+  transition:border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+.stApp [data-baseweb="input"]:focus-within, .stApp [data-baseweb="base-input"]:focus-within,
+.stApp [data-baseweb="textarea"]:focus-within, .stApp [data-baseweb="select"] > div:focus-within {
+  border-color:$acento !important;
+  box-shadow:0 0 0 3px $foco_anillo !important;
+}
 .stApp input, .stApp textarea { color:$texto !important; -webkit-text-fill-color:$texto; }
 .stApp [data-baseweb="select"] * { color:$texto; }
 body [data-baseweb="popover"] [data-baseweb="menu"], body [data-baseweb="popover"] ul,
 body [data-baseweb="calendar"] { background:$superficie !important; }
 body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$texto !important; }
 
-/* Pestañas, expanders, contenedores, métricas */
-.stApp button[data-baseweb="tab"] { color:$texto; }
+/* Pestañas, expanders, contenedores y métricas con profundidad */
+.stApp button[data-baseweb="tab"] {
+  color:$texto;
+  border-radius:8px 8px 0 0;
+  transition:background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
 .stApp [data-baseweb="tab-highlight"] { background-color:$acento !important; }
 .stApp [data-baseweb="tab-border"] { background-color:$borde !important; }
-.stApp [data-testid="stExpander"] { border:1px solid $borde; border-radius:12px; }
+
+.stApp [data-testid="stExpander"] {
+  background-color:$tarjeta_fondo;
+  border:1px solid $borde;
+  border-radius:12px;
+  box-shadow:0 1px 2px $sombra_contacto;
+  transition:border-color 160ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
 .stApp [data-testid="stExpander"] summary * { color:$texto; }
-.stApp [data-testid="stVerticalBlockBorderWrapper"] { border-color:$borde !important; border-radius:12px; }
-.stApp [data-testid="stMetric"] { border:1px solid $borde; border-radius:12px; padding:0.9rem 1rem; }
+
+.stApp [data-testid="stVerticalBlockBorderWrapper"] {
+  background-color:$tarjeta_fondo;
+  border-color:$borde !important;
+  border-radius:12px;
+  box-shadow:inset 0 1px 0 $brillo_superior, 0 1px 2px $sombra_contacto, 0 4px 10px $sombra_difusa;
+  transition:transform 210ms var(--ease-out), box-shadow 210ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+
+.stApp [data-testid="stMetric"] {
+  background-color:$tarjeta_fondo;
+  border:1px solid $borde;
+  border-radius:12px;
+  padding:0.9rem 1rem;
+  box-shadow:inset 0 1px 0 $brillo_superior, 0 1px 2px $sombra_contacto, 0 4px 10px $sombra_difusa;
+  transition:transform 210ms var(--ease-out), box-shadow 210ms var(--ease-out), border-color 160ms var(--ease-out);
+}
 
 /* Avisos: una sola familia de color (la marca no usa tonos cálidos) */
-.stApp [data-testid="stAlert"] { background:$superficie; border:1px solid $borde;
-  border-left:4px solid $acento; border-radius:10px; }
+.stApp [data-testid="stAlert"] {
+  background:$superficie;
+  border:1px solid $borde;
+  border-left:4px solid $acento;
+  border-radius:10px;
+  animation:kronova-asentar 180ms var(--ease-out) both;
+}
 .stApp [data-testid="stAlertContainer"] { background:transparent !important; border:none !important; }
 .stApp [data-testid="stAlert"] * { color:$texto !important; }
 
@@ -124,6 +235,66 @@ body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$text
 .stApp [data-testid="stTable"] th { background:$superficie; color:$titulo; font-weight:500;
   text-align:left; border-bottom:1px solid $borde; }
 .stApp [data-testid="stTable"] td { border-bottom:1px solid $borde; }
+.stApp [data-testid="stTable"] tbody tr { transition:background-color 150ms var(--ease-out); }
+
+/* Hovers protegidos contra "hover pegado" en dispositivos táctiles */
+@media (hover: hover) and (pointer: fine) {
+  .stApp button[data-testid^="stBaseButton-primary"]:hover:not(:disabled):not(:active),
+  .stApp button[kind="primary"]:hover:not(:disabled):not(:active) {
+    transform:translateY(-1.5px) scale(1.018);
+    filter:brightness(1.06);
+    box-shadow:inset 0 1px 0 $brillo_superior, 0 2px 4px $sombra_contacto, 0 8px 18px $sombra_hover;
+  }
+  .stApp button[data-testid^="stBaseButton-secondary"]:hover:not(:disabled):not(:active),
+  .stApp button[kind="secondary"]:hover:not(:disabled):not(:active) {
+    transform:translateY(-1px) scale(1.012);
+    background-color:$hover_suave;
+    border-color:$acento;
+    box-shadow:0 2px 8px $sombra_contacto;
+  }
+  [data-testid="stSidebar"] button[data-testid^="stBaseButton-secondary"]:hover:not(:disabled):not(:active) {
+    transform:translateX(2px);
+    background-color:$hover_suave;
+    border-color:transparent;
+    box-shadow:none;
+  }
+  [data-testid="stSidebar"] button[data-testid^="stBaseButton-primary"]:hover:not(:disabled):not(:active) {
+    transform:translateY(-1px);
+    filter:brightness(1.05);
+  }
+  .stApp [data-testid="stMetric"]:hover {
+    transform:translateY(-2px);
+    border-color:$acento !important;
+    box-shadow:inset 0 1px 0 $brillo_superior, 0 3px 6px $sombra_contacto, 0 10px 20px $sombra_hover;
+  }
+  .stApp [data-testid="stExpander"]:hover {
+    border-color:$acento;
+  }
+  .stApp button[data-baseweb="tab"]:hover {
+    background-color:$hover_suave;
+  }
+  .stApp [data-testid="stTable"] tbody tr:hover {
+    background-color:$hover_suave;
+  }
+}
+
+/* Higiene táctil móvil (evita auto-zoom en iOS) */
+@media (pointer: coarse) {
+  .stApp input, .stApp textarea, .stApp select { font-size:16px !important; }
+}
+
+/* Respeto real por prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .stApp [data-testid="stAlert"] { animation:kronova-fade 140ms ease-out both; }
+  .stApp button, .stApp [data-testid="stMetric"],
+  .stApp [data-testid="stVerticalBlockBorderWrapper"],
+  .stApp [data-testid="stExpander"] {
+    transition:background-color 120ms ease, border-color 120ms ease !important;
+  }
+  .stApp button:hover, .stApp button:active, .stApp [data-testid="stMetric"]:hover {
+    transform:none !important;
+  }
+}
 """
 )
 
