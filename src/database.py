@@ -41,10 +41,10 @@ def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
             CREATE TABLE IF NOT EXISTS materias(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 estudiante_id INTEGER NOT NULL,
-                nombre TEXT UNIQUE NOT NULL,
+                nombre TEXT NOT NULL,
                 prioridad INTEGER NOT NULL,
 
-                UNIQUE(estudiante_id),
+                UNIQUE(estudiante_id, nombre),
                 FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id) ON DELETE CASCADE
             );
 
@@ -144,22 +144,58 @@ def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
             mapa_materias[(estudiante_id, nombre_materia)] =int(cur.lastrowid)
 
         evaluaciones_demo = [
-            # Camila (id 1)
-            (ids[0], mapa_materias[(ids[0], "Cálculo II")], "Examen", "2026-12-05", 30.0, 5, 8.0, 2.0, 0),
-            (ids[0], mapa_materias[(ids[0], "Programación en Python")], "Proyecto", "2026-12-08", 25.0, 4, 6.0, 1.5, 0),
-            (ids[0], mapa_materias[(ids[0], "Física I")], "Taller", "2026-12-03", 15.0, 3, 4.0, 1.0, 0),
+           # Camila (ids[0])
+            (
+                ids[0], mapa_materias[(ids[0], "Cálculo II")], "Examen",
+                "Parcial de integrales múltiples y series", "2026-12-05",
+                30.0, None, 5, 8.0, 2.0, 0
+            ),
+            (
+                ids[0], mapa_materias[(ids[0], "Programación en Python")], "Proyecto",
+                "API REST y análisis de datos con Pandas", "2026-12-08",
+                25.0, None, 4, 6.0, 1.5, 0
+            ),
+            (
+                ids[0], mapa_materias[(ids[0], "Física I")], "Taller",
+                "Resolución de problemas de dinámica rotacional", "2026-12-03",
+                15.0, None, 3, 4.0, 1.0, 0
+            ),
 
-            # Mateo (id 2)
-            (ids[1], mapa_materias[(ids[1], "Estadística Aplicada")], "Examen", "2026-12-04", 35.0, 4, 7.0, 1.0, 0),
-            (ids[1], mapa_materias[(ids[1], "Bases de Datos")], "Proyecto", "2026-12-07", 30.0, 3, 5.0, 0.0, 0),
+            # Mateo (ids[1])
+            (
+                ids[1], mapa_materias[(ids[1], "Estadística Aplicada")], "Examen",
+                "Inferencia estadística y pruebas de hipótesis", "2026-12-04",
+                35.0, None, 4, 7.0, 1.0, 0
+            ),
+            (
+                ids[1], mapa_materias[(ids[1], "Bases de Datos")], "Proyecto",
+                "Modelado relacional y optimización de consultas SQL", "2026-12-07",
+                30.0, None, 3, 5.0, 0.0, 0
+            ),
 
-            # Valentina (id 3)
-            (ids[2], mapa_materias[(ids[2], "Finanzas Corporativas")], "Examen", "2026-12-06", 40.0, 4, 6.0, 2.0, 0),
-            (ids[2], mapa_materias[(ids[2], "Marketing Digital")], "Exposición", "2026-12-04", 20.0, 2, 3.0, 1.0, 0),
-
-            # Diego (id 4)
-            (ids[3], mapa_materias[(ids[3], "Investigación de Operaciones")], "Examen", "2026-12-03", 35.0, 5, 8.0, 0.5, 0),
-            (ids[3], mapa_materias[(ids[3], "Control de Calidad")], "Taller", "2026-12-05", 25.0, 3, 4.0, 0.0, 0),
+            # Valentina (ids[2])
+            (
+                ids[2], mapa_materias[(ids[2], "Finanzas Corporativas")], "Examen",
+                "Evaluación de proyectos VAN y TIR", "2026-12-06",
+                40.0, None, 4, 6.0, 2.0, 0
+            ),
+            (
+                ids[2], mapa_materias[(ids[2], "Marketing Digital")], "Exposición",
+                "Estrategia de embudo de conversión y métricas SEO", "2026-12-04",
+                20.0, None, 2, 3.0, 1.0, 0
+            ),
+            
+            # Diego (ids[3])
+            (
+                ids[3], mapa_materias[(ids[3], "Investigación de Operaciones")], "Examen",
+                "Programación lineal y método Simplex", "2026-12-03",
+                35.0, None, 5, 8.0, 0.5, 0
+            ),
+            (
+                ids[3], mapa_materias[(ids[3], "Control de Calidad")], "Taller",
+                "Gráficos de control estadístico de procesos", "2026-12-05",
+                25.0, None, 3, 4.0, 0.0, 0
+            ),
         ]
         cur.executemany(
             """
@@ -244,7 +280,7 @@ def obtener_estudiante_por_correo(correo:str, ruta_db: str = DEFAULT_DB_PATH)->l
     with _conectar(ruta_db) as conn:
         estudiantes = conn.execute(
             """
-            SELECT id, nombre, correo, carrera, horas_disponible_dia, franja_preferida, es_demo
+            SELECT id, nombre, correo, carrera, horas_disponibles_dia, franja_preferida, es_demo
             FROM estudiantes
             WHERE correo = ?;
             """,
