@@ -333,6 +333,16 @@ def actualizar_estado_evaluacion(ID_evaluacion:int, ID_estudiante:int, ID_materi
             (estado, ID_evaluacion, ID_estudiante, ID_materia)
         )
 
+def eliminar_evaluacion(ID_evaluacion:int, ID_estudiante:int, ID_materia:int, ruta_db:str=DEFAULT_DB_PATH):
+    # Elimina la evaluación de una materia
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            DELETE FROM evaluaciones
+            WHERE id = ? AND estudiante_id = ? AND materia_id = ?
+            """,
+            (ID_evaluacion, ID_estudiante, ID_materia)
+        )
 
 def guardar_evaluacion(
     estudiante_id: int, evaluacion: dict[str, Any], ruta_db: str = DEFAULT_DB_PATH
