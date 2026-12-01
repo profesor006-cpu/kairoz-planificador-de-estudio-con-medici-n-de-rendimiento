@@ -74,6 +74,7 @@ kronova/
   * `feat/planner`
   * `feat/ui-streamlit`
   * `feat/docker`
+  * `feat/database`
 
 ---
 
