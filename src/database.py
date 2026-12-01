@@ -31,7 +31,7 @@ def inicializar_db(ruta_db: str = DEFAULT_DB_PATH) -> None:
             CREATE TABLE IF NOT EXISTS estudiantes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nombre TEXT NOT NULL,
-                correo TEXT NOT NULL,
+                correo TEXT NOT NULL UNIQUE,
                 hash_contrasena TEXT NOT NULL,
                 carrera TEXT NOT NULL,
                 horas_disponibles_dia REAL NOT NULL DEFAULT 3.0,
@@ -93,11 +93,15 @@ def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
         if total > 0:
             return
 
+        # Import dentro de la función: src.auth importa este módulo y evita un import circular.
+        from .auth import hashear_contrasena
+
+        hash_demo = hashear_contrasena("123456Y")  # contraseña de los 4 perfiles demo
         estudiantes_demo = [
-            ("Camila Rojas", "camila@example.com", "123456Y", "Ingeniería en Sistemas", 3.5, "Mañana", 1),
-            ("Mateo Vargas", "mateo@example.com", "123456Y", "Ciencia de Datos", 2.5, "Noche", 1),
-            ("Valentina Díaz", "valentina@example.com", "123456Y", "Administración", 3.0, "Tarde", 1),
-            ("Diego Morales", "diego@example.com", "123456Y", "Ingeniería Industrial", 2.0, "Mañana", 1),
+            ("Camila Rojas", "camila@example.com", hash_demo, "Ingeniería en Sistemas", 3.5, "Mañana", 1),
+            ("Mateo Vargas", "mateo@example.com", hash_demo, "Ciencia de Datos", 2.5, "Noche", 1),
+            ("Valentina Díaz", "valentina@example.com", hash_demo, "Administración", 3.0, "Tarde", 1),
+            ("Diego Morales", "diego@example.com", hash_demo, "Ingeniería Industrial", 2.0, "Mañana", 1),
         ]
         cur = conn.cursor()
         ids: list[int] = []
@@ -145,58 +149,22 @@ def cargar_datos_demo(ruta_db: str = DEFAULT_DB_PATH) -> None:
             mapa_materias[(estudiante_id, nombre_materia)] =int(cur.lastrowid)
 
         evaluaciones_demo = [
-           # Camila (ids[0])
-            (
-                ids[0], mapa_materias[(ids[0], "Cálculo II")], "Examen",
-                "Parcial de integrales múltiples y series", "2026-12-05",
-                30.0, None, 5, 8.0, 2.0, 0
-            ),
-            (
-                ids[0], mapa_materias[(ids[0], "Programación en Python")], "Proyecto",
-                "API REST y análisis de datos con Pandas", "2026-12-08",
-                25.0, None, 4, 6.0, 1.5, 0
-            ),
-            (
-                ids[0], mapa_materias[(ids[0], "Física I")], "Taller",
-                "Resolución de problemas de dinámica rotacional", "2026-12-03",
-                15.0, None, 3, 4.0, 1.0, 0
-            ),
+            # Camila (id 1)
+            (ids[0], mapa_materias[(ids[0], "Cálculo II")], "Examen", "Examen de Cálculo II", "2026-12-05", 30.0, None, 5, 8.0, 2.0, 0),
+            (ids[0], mapa_materias[(ids[0], "Programación en Python")], "Proyecto", "Proyecto de Programación en Python", "2026-12-08", 25.0, None, 4, 6.0, 1.5, 0),
+            (ids[0], mapa_materias[(ids[0], "Física I")], "Taller", "Taller de Física I", "2026-12-03", 15.0, None, 3, 4.0, 1.0, 0),
 
-            # Mateo (ids[1])
-            (
-                ids[1], mapa_materias[(ids[1], "Estadística Aplicada")], "Examen",
-                "Inferencia estadística y pruebas de hipótesis", "2026-12-04",
-                35.0, None, 4, 7.0, 1.0, 0
-            ),
-            (
-                ids[1], mapa_materias[(ids[1], "Bases de Datos")], "Proyecto",
-                "Modelado relacional y optimización de consultas SQL", "2026-12-07",
-                30.0, None, 3, 5.0, 0.0, 0
-            ),
+            # Mateo (id 2)
+            (ids[1], mapa_materias[(ids[1], "Estadística Aplicada")], "Examen", "Examen de Estadística Aplicada", "2026-12-04", 35.0, None, 4, 7.0, 1.0, 0),
+            (ids[1], mapa_materias[(ids[1], "Bases de Datos")], "Proyecto", "Proyecto de Bases de Datos", "2026-12-07", 30.0, None, 3, 5.0, 0.0, 0),
 
-            # Valentina (ids[2])
-            (
-                ids[2], mapa_materias[(ids[2], "Finanzas Corporativas")], "Examen",
-                "Evaluación de proyectos VAN y TIR", "2026-12-06",
-                40.0, None, 4, 6.0, 2.0, 0
-            ),
-            (
-                ids[2], mapa_materias[(ids[2], "Marketing Digital")], "Exposición",
-                "Estrategia de embudo de conversión y métricas SEO", "2026-12-04",
-                20.0, None, 2, 3.0, 1.0, 0
-            ),
-            
-            # Diego (ids[3])
-            (
-                ids[3], mapa_materias[(ids[3], "Investigación de Operaciones")], "Examen",
-                "Programación lineal y método Simplex", "2026-12-03",
-                35.0, None, 5, 8.0, 0.5, 0
-            ),
-            (
-                ids[3], mapa_materias[(ids[3], "Control de Calidad")], "Taller",
-                "Gráficos de control estadístico de procesos", "2026-12-05",
-                25.0, None, 3, 4.0, 0.0, 0
-            ),
+            # Valentina (id 3)
+            (ids[2], mapa_materias[(ids[2], "Finanzas Corporativas")], "Examen", "Examen de Finanzas Corporativas", "2026-12-06", 40.0, None, 4, 6.0, 2.0, 0),
+            (ids[2], mapa_materias[(ids[2], "Marketing Digital")], "Exposición", "Exposición de Marketing Digital", "2026-12-04", 20.0, None, 2, 3.0, 1.0, 0),
+
+            # Diego (id 4)
+            (ids[3], mapa_materias[(ids[3], "Investigación de Operaciones")], "Examen", "Examen de Investigación de Operaciones", "2026-12-03", 35.0, None, 5, 8.0, 0.5, 0),
+            (ids[3], mapa_materias[(ids[3], "Control de Calidad")], "Taller", "Taller de Control de Calidad", "2026-12-05", 25.0, None, 3, 4.0, 0.0, 0),
         ]
         cur.executemany(
             """
@@ -260,8 +228,10 @@ def crear_estudiante(
     with _conectar(ruta_db) as conn:
         cur = conn.execute(
             """
-            INSERT INTO estudiantes (nombre, correo, hash_contrasena, carrera, horas_disponibles_dia, 
-                                     franja_preferida, es_demo)
+            INSERT INTO estudiantes (
+                nombre, correo, hash_contrasena, carrera,
+                horas_disponibles_dia, franja_preferida, es_demo
+            )
             VALUES (?, ?, ?, ?, ?, ?, 0)
             """,
             (
@@ -275,20 +245,15 @@ def crear_estudiante(
         )
         return int(cur.lastrowid)
 
-
-def obtener_estudiante_por_correo(correo:str, ruta_db: str = DEFAULT_DB_PATH)->list[dict[str, Any]] | None:
-    # Retorna un estudiante filtrando la tabla por correo
+def obtener_estudiante_por_correo(
+    correo: str, ruta_db: str = DEFAULT_DB_PATH
+) -> dict[str, Any] | None:
+    """Busca un estudiante por correo (sin distinguir mayúsculas). Retorna None si no existe."""
     with _conectar(ruta_db) as conn:
-        estudiantes = conn.execute(
-            """
-            SELECT id, nombre, correo, carrera, horas_disponibles_dia, franja_preferida, es_demo
-            FROM estudiantes
-            WHERE correo = ?;
-            """,
-            (correo)
-        ).fetchall()
-
-        return [dict(e) for e in estudiantes]
+        row = conn.execute(
+            "SELECT * FROM estudiantes WHERE correo = ?", (correo.strip().lower(),)
+        ).fetchone()
+        return dict(row) if row else None
 
 def obtener_estudiante_por_id(id:int, ruta_db: str = DEFAULT_DB_PATH)->dict[str, Any] | None:
     # Retorna los datos de un estudiante, filtrando por su ID
@@ -420,3 +385,21 @@ def obtener_sesiones_df(
             query = "SELECT * FROM sesiones_estudio WHERE estudiante_id = ? ORDER BY fecha ASC"
             return pd.read_sql_query(query, conn, params=(estudiante_id,))
         return pd.read_sql_query("SELECT * FROM sesiones_estudio ORDER BY fecha ASC", conn)
+
+
+def actualizar_horas_completadas(
+    evaluacion_id: int, horas: float, ruta_db: str = DEFAULT_DB_PATH
+) -> None:
+    """Suma horas estudiadas a una evaluación y la marca completada al alcanzar las horas estimadas."""
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            UPDATE evaluaciones
+            SET horas_completadas = horas_completadas + ?,
+                completada = CASE
+                    WHEN horas_completadas + ? >= horas_estimadas THEN 1 ELSE completada
+                END
+            WHERE id = ?
+            """,
+            (float(horas), float(horas), evaluacion_id),
+        )
