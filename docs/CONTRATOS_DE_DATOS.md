@@ -124,12 +124,14 @@ def obtener_sesiones_df(estudiante_id: int) -> pd.DataFrame: ...
 
 1. **Recomendación de método de estudio:**
 ```python
-def recomendar_metodo(dificultad: int, tipo: str) -> dict:
+def recomendar_metodo(materia: str, dificultad: int, tipo: str) -> dict:
     """
     Retorna:
     {
+        "area": "Ciencias naturales"
         "modalidad": "mixed", # Alineado al dataset: coaching | online videos | self-study | group study | mixed
         "tecnica": "Pomodoro (25/5) + Práctica guiada y Active Recall",
+        "metodo": "Resumenes y sintesis"
         "motivo": "Para evaluaciones de dificultad alta (4-5), combinar práctica activa y guía reduce bloqueos."
     }
     """
