@@ -10,6 +10,9 @@ COPY requirements.txt .
 # Instalar dependencias especificadas en requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Copiar directorio actual
+COPY . .
+
 # Exponer puerto 8501 del contenedor
 EXPOSE 8501
 
