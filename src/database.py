@@ -1,6 +1,7 @@
 """Persistencia local en SQLite (sqlite3) y datos de demostración para Kronova.
 
-Autor: Jcosmic
+Autores: Jcosmic, Yosgluis
+
 """
 
 from __future__ import annotations
@@ -289,6 +290,19 @@ def obtener_estudiante_por_correo(correo:str, ruta_db: str = DEFAULT_DB_PATH)->l
 
         return [dict(e) for e in estudiantes]
 
+def obtener_estudiante_por_id(id:int, ruta_db: str = DEFAULT_DB_PATH)->dict[str, Any] | None:
+    # Retorna los datos de un estudiante, filtrando por su ID
+    with _conectar(ruta_db) as conn:
+        estudiante = conn.execute(
+            """
+            SELECT id, nombre, correo, carrera, horas_disponibles_dia, franja_preferida, es_demo
+            FROM estudiantes
+            WHERE id = ?;
+            """,
+            (id)
+        ).fetchone()
+
+    return dict(estudiante)
 
 def obtener_o_crear_materia(
     estudiante_id: int,
