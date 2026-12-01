@@ -2,10 +2,10 @@
 FROM python:3.12-alpine
 
 # Establecer directorio del contenedor como '/src'
-WORKDIR /src
+WORKDIR /app
 
 # Traer el archivo requirements.txt desde fuera del directorio actual
-COPY ../requirements.txt .
+COPY requirements.txt .
 
 # Instalar dependencias especificadas en requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
@@ -13,5 +13,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Exponer puerto 8501 del contenedor
 EXPOSE 8501
 
-# Inicializar servidor fastAPI para visualizar swagger
-# CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8501", "--reload", "--reload-dir", "/src"]
+# Arrancar aplicación
+CMD ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0"]
