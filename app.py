@@ -2,6 +2,7 @@
 
 Autor base: Jcosmic
 Desarrollo UI (rama feat/ui-streamlit): Jose y Yosgluis.
+Documentación técnica de funciones y referencias de uso añadida.
 """
 
 from __future__ import annotations
@@ -59,33 +60,95 @@ MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "
 DIAS_VISIBLES = 7  # días del calendario que se muestran abiertos; el resto va en un expander
 
 
-# --------------------------------------------------------------------------- utilidades
+# utilidades
 def fecha_legible(iso: str) -> str:
+    """Convierte una fecha en formato ISO (YYYY-MM-DD) a texto descriptivo legible.
+
+    Qué hace:
+        Transforma una cadena de fecha ISO en el formato "<Día_semana> <día> de <mes_abreviado>"
+        (ejemplo: "Lunes 30 de nov").
+
+    Dónde se usa en el código:
+        - `mostrar_plan()`: en la función interna `tarjeta_dia()` para encabezar cada bloque diario del calendario.
+        - `vista_calendario()`: para notificar al usuario qué día específico fue marcado como incumplido tras un reajuste.
+    """
     d = date.fromisoformat(iso)
     return f"{DIAS[d.weekday()].capitalize()} {d.day} de {MESES[d.month - 1]}"
 
 
 def fecha_corta(iso: str) -> str:
+    """Formatea una fecha en formato ISO (YYYY-MM-DD) a una representación compacta.
+
+    Qué hace:
+        Convierte la cadena ISO a "<día> <mes_abreviado> <año>" (ejemplo: "30 nov 2026").
+
+    Dónde se usa en el código:
+        - `vista_perfil()`: en la construcción de la tabla resumen de evaluaciones (columna "Entrega")
+          y en las etiquetas del selector de recomendaciones de estudio.
+        - `tabla_rescate()`: en la columna "Entrega" de las tablas de evaluaciones priorizadas y descartadas.
+    """
     d = date.fromisoformat(iso)
     return f"{d.day} {MESES[d.month - 1]} {d.year}"
 
 
 def ir_a(seccion: str) -> None:
+    """Actualiza la vista activa en el estado de sesión de Streamlit.
+
+    Qué hace:
+        Asigna el identificador de la sección destino a `st.session_state["seccion"]`
+        para cambiar de pantalla en el siguiente ciclo de renderizado.
+
+    Dónde se usa en el código:
+        - `barra_lateral()`: como callback (`on_click`) de los botones de navegación principal.
+        - `vista_calendario()`: en el botón de redirección a "perfil" (cuando no hay evaluaciones)
+          y en el botón "Ir al Modo Rescate" cuando faltan horas de estudio.
+        - `vista_rescate()`: en el botón "Agregar evaluación" que redirige a "perfil" si no hay pendientes.
+    """
     st.session_state["seccion"] = seccion
 
 
 def avisar(mensaje: str) -> None:
-    """Deja un mensaje para mostrarlo tras el próximo rerun."""
+    """Almacena un mensaje temporal en la sesión para mostrarlo tras una recarga.
+
+    Qué hace:
+        Guarda `mensaje` en `st.session_state["aviso"]` de modo que sobreviva a una llamada
+        inmediata de `st.rerun()` y sea desplegado posteriormente.
+
+    Dónde se usa en el código:
+        - `pantalla_ingreso()`: al registrar exitosamente una nueva cuenta de estudiante.
+        - `vista_perfil()`: al guardar una nueva evaluación en la base de datos.
+        - `vista_calendario()`: al registrar una sesión de estudio completada.
+    """
     st.session_state["aviso"] = mensaje
 
 
 def mostrar_aviso() -> None:
+    """Extrae y despliega en pantalla cualquier notificación pendiente en la sesión.
+
+    Qué hace:
+        Obtiene y elimina (`pop`) el mensaje guardado en `st.session_state["aviso"]`;
+        si existe, lo muestra mediante una notificación flotante (`st.toast`).
+
+    Dónde se usa en el código:
+        - `main()`: se ejecuta en cada ciclo principal una vez que el usuario ha iniciado sesión,
+          justo antes de renderizar la vista activa.
+    """
     mensaje = st.session_state.pop("aviso", None)
     if mensaje:
         st.toast(mensaje)
 
 
 def tarjeta_metodo(rec: dict[str, str]) -> None:
+    """Renderiza una tarjeta visual con la recomendación de estudio para una evaluación.
+
+    Qué hace:
+        Muestra dentro de un contenedor con borde la modalidad traducida, la técnica sugerida,
+        el método específico y la justificación basada en el área detectada.
+
+    Dónde se usa en el código:
+        - `vista_perfil()`: en la subsección "Cómo estudiar cada evaluación", pasando el diccionario
+          retornado por `recomendar_metodo()`.
+    """
     with st.container(border=True):
         st.markdown(f"**{MODALIDADES.get(rec['modalidad'], rec['modalidad'])}** · {rec['tecnica']}")
         st.markdown(f"Método sugerido: {rec['metodo']}")
@@ -94,7 +157,16 @@ def tarjeta_metodo(rec: dict[str, str]) -> None:
 
 @st.cache_resource(show_spinner=False)
 def preparar_base_de_datos() -> bool:
-    """Crea las tablas y los perfiles demo una sola vez por proceso."""
+    """Inicializa el esquema de la base de datos y carga los registros de demostración.
+
+    Qué hace:
+        Ejecuta `inicializar_db()` y `cargar_datos_demo()` una única vez por proceso del servidor
+        gracias al decorador `@st.cache_resource`.
+
+    Dónde se usa en el código:
+        - `main()`: primera instrucción ejecutada al arrancar la aplicación antes de aplicar el tema
+          o evaluar la sesión del usuario.
+    """
     inicializar_db()
     cargar_datos_demo()
     return True
@@ -102,16 +174,46 @@ def preparar_base_de_datos() -> bool:
 
 @st.cache_data(show_spinner=False)
 def datos_historicos() -> pd.DataFrame:
+    """Carga y almacena en caché el dataset limpio de rendimiento estudiantil.
+
+    Qué hace:
+        Invoca `cargar_datos()` (proveniente de `src.data_loader`) y cachea el DataFrame resultante
+        para evitar lecturas repetitivas desde disco.
+
+    Dónde se usa en el código:
+        - `figura_historica()`: para alimentar las funciones de generación de gráficos de `analytics`.
+        - `vista_analisis()`: para calcular métricas generales, estadísticas descriptivas y tablas
+          comparativas en las pestañas del panel de análisis.
+    """
     return cargar_datos()
 
 
 @st.cache_resource(show_spinner=False)
 def figura_historica(nombre: str):
-    """Genera (una sola vez) un gráfico del dataset sin escribir el PNG en outputs/."""
+    """Genera y cachea una figura de Matplotlib a partir de los datos históricos.
+
+    Qué hace:
+        Busca dinámicamente en el módulo `analytics` la función indicada por `nombre` y la ejecuta
+        con `datos_historicos()` y `guardar=False` para obtener el objeto `Figure`.
+
+    Dónde se usa en el código:
+        - `mostrar_figura()`: para recuperar el gráfico cacheado antes de dibujarlo en Streamlit.
+    """
     return getattr(analytics, nombre)(datos_historicos(), guardar=False)
 
 
 def mostrar_figura(nombre: str) -> None:
+    """Despliega en la interfaz un gráfico histórico manejando posibles errores de renderizado.
+
+    Qué hace:
+        Llama a `figura_historica(nombre)` y renderiza la figura con `st.pyplot()`. Si ocurre
+        cualquier excepción, captura el fallo y muestra un mensaje informativo sin interrumpir la app.
+
+    Dónde se usa en el código:
+        - `vista_analisis()`: en las pestañas "Por curso" (`graficar_rendimiento_por_curso`),
+          "Horas y asistencia" (`graficar_horas_y_asistencia`), "Métodos y dificultad"
+          (`graficar_metodos_y_dificultad`) y "Rangos" (`graficar_rangos_rendimiento`).
+    """
     try:
         st.pyplot(figura_historica(nombre), clear_figure=False)
     except Exception as exc:  # noqa: BLE001 - la interfaz no debe caerse por un gráfico
@@ -121,6 +223,16 @@ def mostrar_figura(nombre: str) -> None:
 
 # --------------------------------------------------------------------------- ingreso
 def pantalla_ingreso() -> None:
+    """Renderiza la pantalla de autenticación y registro de nuevos estudiantes.
+
+    Qué hace:
+        Presenta el selector de tema, el logotipo institucional y dos pestañas ("Ingresar" y
+        "Crear cuenta"). Valida credenciales mediante `auth.iniciar_sesion()` o registra nuevos
+        usuarios con `auth.registrar_estudiante()`, guardando el perfil en `st.session_state["estudiante"]`.
+
+    Dónde se usa en el código:
+        - `main()`: se invoca cuando `st.session_state.get("estudiante")` es `None` (usuario no autenticado).
+    """
     _, derecha = st.columns([5, 1])
     with derecha:
         theme.boton_tema("tema_ingreso")
@@ -175,6 +287,16 @@ def pantalla_ingreso() -> None:
 
 # --------------------------------------------------------------------------- barra lateral
 def barra_lateral(estudiante: dict[str, Any]) -> None:
+    """Construye el menú de navegación lateral y los controles de sesión.
+
+    Qué hace:
+        Muestra el logotipo, el nombre y carrera del estudiante autenticado, los botones de
+        navegación entre las secciones definidas en `SECCIONES`, el botón de cambio de tema y
+        el botón para cerrar sesión limpiando `auth.CLAVES_SESION`.
+
+    Dónde se usa en el código:
+        - `main()`: se ejecuta en todas las pantallas privadas una vez verificada la sesión activa.
+    """
     theme.mostrar_logo_lateral()
     with st.sidebar:
         st.markdown(f"**{estudiante['nombre']}**")
@@ -201,6 +323,17 @@ def barra_lateral(estudiante: dict[str, Any]) -> None:
 
 # --------------------------------------------------------------------------- perfil y evaluaciones
 def vista_perfil(estudiante: dict[str, Any]) -> None:
+    """Renderiza la vista de perfil del estudiante y gestión de evaluaciones.
+
+    Qué hace:
+        Muestra métricas personales (horas/día, franja preferida, pendientes), una tabla con todas
+        las evaluaciones registradas y su estado, un formulario desplegable para añadir nuevas
+        evaluaciones (`guardar_evaluacion`) y un selector de recomendaciones de estudio (`tarjeta_metodo`).
+
+    Dónde se usa en el código:
+        - Diccionario `VISTAS["perfil"]`, invocado desde `main()` cuando la sección activa es `"perfil"`
+          (vista por defecto al iniciar sesión).
+    """
     st.title("Perfil y evaluaciones")
     st.caption(f"{estudiante['nombre']} · {estudiante['carrera']} · {estudiante['correo']}")
 
@@ -218,6 +351,7 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
         st.info("Aún no tienes evaluaciones. Agrega la primera para armar tu calendario.")
     else:
         def estado(e: dict[str, Any]) -> str:
+            """Determina la etiqueta textual del estado de una evaluación ('Completada', 'Pendiente' o 'Vencida')."""
             if e["completada"]:
                 return "Completada"
             return "Pendiente" if e["fecha_entrega"] > hoy else "Vencida"
@@ -284,6 +418,16 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
 
 # --------------------------------------------------------------------------- calendario y reajuste
 def mostrar_plan(calendario: list[dict[str, Any]]) -> None:
+    """Agrupa y renderiza los bloques de estudio diarios del calendario generado.
+
+    Qué hace:
+        Organiza la lista de bloques por fecha, muestra directamente los primeros `DIAS_VISIBLES`
+        días en tarjetas con borde y agrupa los días restantes dentro de un `st.expander`.
+
+    Dónde se usa en el código:
+        - `vista_calendario()`: para desplegar el cronograma resultante de `generar_calendario()`
+          o `reajustar_calendario()` cuando existen horas planificadas.
+    """
     por_dia: dict[str, list[dict[str, Any]]] = {}
     for bloque in calendario:
         por_dia.setdefault(bloque["fecha"], []).append(bloque)
@@ -291,6 +435,7 @@ def mostrar_plan(calendario: list[dict[str, Any]]) -> None:
     hoy = date.today().isoformat()
 
     def tarjeta_dia(fecha: str) -> None:
+        """Dibuja la tarjeta individual de un día con sus bloques de materia, horas y método."""
         bloques = por_dia[fecha]
         with st.container(border=True):
             etiqueta = fecha_legible(fecha) + (" · Hoy" if fecha == hoy else "")
@@ -309,6 +454,17 @@ def mostrar_plan(calendario: list[dict[str, Any]]) -> None:
 
 
 def vista_calendario(estudiante: dict[str, Any]) -> None:
+    """Renderiza la vista del planificador de estudio, reajuste y registro de sesiones.
+
+    Qué hace:
+        Permite configurar fecha de inicio y horas diarias, calcula y muestra el calendario de estudio
+        (`generar_calendario`), alerta si el tiempo es insuficiente sugiriendo el Modo Rescate,
+        permite recalcular el plan ante días incumplidos (`reajustar_calendario`) y ofrece un formulario
+        para registrar sesiones reales de estudio (`registrar_sesion` y `actualizar_horas_completadas`).
+
+    Dónde se usa en el código:
+        - Diccionario `VISTAS["calendario"]`, invocado desde `main()` cuando la sección activa es `"calendario"`.
+    """
     st.title("Calendario")
     evaluaciones = obtener_evaluaciones(estudiante["id"])
     if not evaluaciones:
@@ -422,6 +578,18 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
 
 # --------------------------------------------------------------------------- modo rescate
 def tabla_rescate(items: list[dict[str, Any]]) -> pd.DataFrame:
+    """Construye un DataFrame formateado con los resultados del algoritmo Modo Rescate.
+
+    Qué hace:
+        Transforma una lista de evaluaciones procesadas por `modo_rescate()` en un DataFrame de
+        Pandas indexado por "Materia", incluyendo entrega, peso porcentual, horas asignadas,
+        rendimiento (% por hora), estado traducido y técnica recomendada.
+
+    Dónde se usa en el código:
+        - `vista_rescate()`: se llama hasta dos veces para renderizar con `st.table()` tanto
+          las evaluaciones priorizadas (`resultado["seleccionadas"]`) como las reducidas o
+          descartadas (`resultado["descartadas_o_reducidas"]`).
+    """
     etiquetas = {"cubierta": "Cubierta", "reducida": "Esfuerzo mínimo", "descartada": "Sin cubrir"}
     return pd.DataFrame(
         {
@@ -438,6 +606,17 @@ def tabla_rescate(items: list[dict[str, Any]]) -> pd.DataFrame:
 
 
 def vista_rescate(estudiante: dict[str, Any]) -> None:
+    """Renderiza la interfaz de priorización de emergencia (Modo Rescate).
+
+    Qué hace:
+        Filtra las evaluaciones vigentes (`filtrar_evaluaciones_vigentes`), estima la capacidad de
+        horas hasta la última entrega, permite al usuario ajustar sus horas reales disponibles y
+        ejecuta `modo_rescate()` para maximizar el porcentaje de nota asegurado, mostrando los
+        resultados mediante `tabla_rescate()`.
+
+    Dónde se usa en el código:
+        - Diccionario `VISTAS["rescate"]`, invocado desde `main()` cuando la sección activa es `"rescate"`.
+    """
     st.title("Modo Rescate")
     st.caption("Cuando el tiempo no alcanza, te mostramos qué priorizar para asegurar la mayor parte de tu nota.")
 
@@ -489,6 +668,17 @@ def vista_rescate(estudiante: dict[str, Any]) -> None:
 
 # --------------------------------------------------------------------------- panel de análisis
 def vista_analisis(estudiante: dict[str, Any]) -> None:
+    """Renderiza el panel analítico con datos históricos globales y métricas personales.
+
+    Qué hace:
+        Organiza seis pestañas ("Resumen", "Por curso", "Horas y asistencia", "Métodos y dificultad",
+        "Rangos" y "Tu eficiencia"). Combina el dataset histórico (`datos_historicos()`) con las
+        sesiones individuales del estudiante (`obtener_sesiones_df()`) para mostrar estadísticas,
+        tablas cruzadas y gráficos mediante `mostrar_figura()` y `analytics.graficar_eficiencia_horaria()`.
+
+    Dónde se usa en el código:
+        - Diccionario `VISTAS["analisis"]`, invocado desde `main()` cuando la sección activa es `"analisis"`.
+    """
     st.title("Panel de análisis")
     st.caption("Qué influye en el rendimiento, según datos de 20.000 estudiantes, y cuándo rindes más tú.")
 
@@ -592,6 +782,18 @@ VISTAS = {
 
 # --------------------------------------------------------------------------- punto de entrada
 def main() -> None:
+    """Punto de entrada y controlador principal de flujo de la aplicación Streamlit.
+
+    Qué hace:
+        Inicializa la base de datos (`preparar_base_de_datos`), aplica los estilos visuales
+        (`theme.aplicar_tema`), verifica si existe una sesión de estudiante activa para mostrar
+        `pantalla_ingreso()` o, en caso contrario, renderiza la barra lateral (`barra_lateral`),
+        las notificaciones pendientes (`mostrar_aviso`) y la vista seleccionada en `VISTAS`.
+
+    Dónde se usa en el código:
+        - Se invoca directamente a nivel de módulo al final de `app.py` (`main()`) cada vez que
+          Streamlit ejecuta o recarga el script.
+    """
     preparar_base_de_datos()
     theme.aplicar_tema()
 
