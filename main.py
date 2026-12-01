@@ -36,7 +36,7 @@ def main() -> None:
         evals = obtener_evaluaciones(primero["id"])
         if evals:
             ejemplo = evals[0]
-            rec = recomendar_metodo(ejemplo["dificultad"], ejemplo["tipo"])
+            rec = recomendar_metodo(ejemplo["materia"], ejemplo["dificultad"], ejemplo["tipo"])
             print(
                 f"\nEjemplo de recomendación para {ejemplo['materia']} "
                 f"(dificultad {ejemplo['dificultad']}): {rec['modalidad']} -> {rec['tecnica']}"
