@@ -1,6 +1,7 @@
 """Persistencia local en SQLite (sqlite3) y datos de demostración para Kronova.
 
-Autor: Jcosmic
+Autores: Jcosmic
+
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ DEFAULT_DB_PATH = "data/kronova.db"
 
 
 def _conectar(ruta_db: str = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    # Realiza conexión con la base de datos
     os.makedirs(os.path.dirname(ruta_db) or ".", exist_ok=True)
     conn = sqlite3.connect(ruta_db)
     conn.row_factory = sqlite3.Row
@@ -254,6 +256,19 @@ def obtener_estudiante_por_correo(
         ).fetchone()
         return dict(row) if row else None
 
+def obtener_estudiante_por_id(id:int, ruta_db: str = DEFAULT_DB_PATH)->dict[str, Any] | None:
+    # Retorna los datos de un estudiante, filtrando por su ID
+    with _conectar(ruta_db) as conn:
+        estudiante = conn.execute(
+            """
+            SELECT id, nombre, correo, carrera, horas_disponibles_dia, franja_preferida, es_demo
+            FROM estudiantes
+            WHERE id = ?;
+            """,
+            (id,)
+        ).fetchone()
+
+    return dict(estudiante) if estudiante else None
 
 def obtener_o_crear_materia(
     estudiante_id: int,
@@ -294,6 +309,40 @@ def obtener_evaluaciones(
         ).fetchall()
         return [dict(r) for r in rows]
 
+def registrar_calificacion(ID_evaluacion: int, ID_estudiante:int, ID_materia, calificacion:float, ruta_db:str = DEFAULT_DB_PATH):
+    # Registra la calificación de una evaluación
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            UPDATE evaluaciones
+            SET calificacion = ? 
+            WHERE id = ? AND estudiante_id = ? AND materia_id = ?
+            """,
+            (calificacion, ID_evaluacion, ID_estudiante, ID_materia)
+        )
+
+def actualizar_estado_evaluacion(ID_evaluacion:int, ID_estudiante:int, ID_materia:int, estado:int, ruta_db:str=DEFAULT_DB_PATH):
+    # Actualiza el estado de una evaluación de 'Pendiente' a 'Completada'
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            UPDATE evaluaciones
+            SET completada = ?
+            WHERE id = ? AND estudiante_id = ? AND materia_id = ?
+            """,
+            (estado, ID_evaluacion, ID_estudiante, ID_materia)
+        )
+
+def eliminar_evaluacion(ID_evaluacion:int, ID_estudiante:int, ID_materia:int, ruta_db:str=DEFAULT_DB_PATH):
+    # Elimina la evaluación de una materia
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            DELETE FROM evaluaciones
+            WHERE id = ? AND estudiante_id = ? AND materia_id = ?
+            """,
+            (ID_evaluacion, ID_estudiante, ID_materia)
+        )
 
 def guardar_evaluacion(
     estudiante_id: int, evaluacion: dict[str, Any], ruta_db: str = DEFAULT_DB_PATH
