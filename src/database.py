@@ -438,3 +438,21 @@ def actualizar_horas_completadas(
             """,
             (float(horas), float(horas), evaluacion_id),
         )
+
+
+def actualizar_disponibilidad_estudiante(
+    estudiante_id: int,
+    horas_disponibles_dia: float,
+    franja_preferida: str,
+    ruta_db: str = DEFAULT_DB_PATH,
+) -> None:
+    """Actualiza las horas diarias disponibles y la franja preferida de un estudiante."""
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            UPDATE estudiantes
+            SET horas_disponibles_dia = ?, franja_preferida = ?
+            WHERE id = ?
+            """,
+            (float(horas_disponibles_dia), franja_preferida, int(estudiante_id)),
+        )
