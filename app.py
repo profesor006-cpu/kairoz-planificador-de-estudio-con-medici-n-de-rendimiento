@@ -1281,11 +1281,18 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 c1, c2, c3 = st.columns(3)
                 c1.metric("Registros analizados", f"{r.get('total_registros', len(df)):,}".replace(",", "."))
                 c2.metric("Nota promedio", f"{r.get('nota_promedio', 0):.1f} / 100")
-                c3.metric("Método con mejor nota", MODALIDADES.get(metodo_top, metodo_top))
+                c3.metric(
+                    "Método con mejor nota",
+                    analytics.ETIQUETAS_METODO.get(metodo_top, metodo_top),
+                    help=MODALIDADES.get(metodo_top, metodo_top),
+                )
                 c4, c5, c6 = st.columns(3)
+                curso_nombre = CURSOS_LEGIBLES.get(curso_dif.lower(), curso_dif)
+                curso_corto = curso_nombre.split(" (")[0] if len(curso_nombre) > 14 else curso_nombre
                 c4.metric(
                     "Carrera con menor promedio",
-                    CURSOS_LEGIBLES.get(curso_dif.lower(), curso_dif),
+                    curso_corto,
+                    help=curso_nombre,
                 )
                 c5.metric("Horas de estudio y nota", f"{r.get('corr_horas_nota', 0):.2f}", help="Correlación (0 a 1)")
                 c6.metric("Asistencia y nota", f"{r.get('corr_asistencia_nota', 0):.2f}", help="Correlación (0 a 1)")
