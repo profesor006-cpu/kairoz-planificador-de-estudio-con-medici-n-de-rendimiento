@@ -2,6 +2,7 @@
 
 Autor base: Jcosmic
 Desarrollo UI (rama feat/ui-streamlit): Jose y Yosgluis.
+Gestión de calificaciones, estado, eliminación y pulido táctil (feat/ui-polish): Jcosmic.
 Documentación técnica de funciones y referencias de uso añadida.
 """
 
@@ -17,12 +18,15 @@ import streamlit as st
 from src import analytics, auth, theme
 from src.data_loader import cargar_datos
 from src.database import (
+    actualizar_estado_evaluacion,
     actualizar_horas_completadas,
     cargar_datos_demo,
+    eliminar_evaluacion,
     guardar_evaluacion,
     inicializar_db,
     obtener_evaluaciones,
     obtener_sesiones_df,
+    registrar_calificacion,
     registrar_sesion,
 )
 from src.planner import (
@@ -364,10 +368,46 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
                 "Valor": [f"{e['porcentaje']:g} %" for e in evaluaciones],
                 "Dificultad": [f"{e['dificultad']} / 5" for e in evaluaciones],
                 "Avance": [f"{e['horas_completadas']:g} / {e['horas_estimadas']:g} h" for e in evaluaciones],
+                "Nota": [
+                    f"{e['calificacion']:.2f} / 20" if e.get("calificacion") is not None else "—"
+                    for e in evaluaciones
+                ],
                 "Estado": [estado(e) for e in evaluaciones],
             }
         ).set_index("Materia")
         st.table(tabla)
+
+        calificadas = [e for e in evaluaciones if e.get("calificacion") is not None]
+        if calificadas:
+            st.subheader("Promedio ponderado acumulado por materia")
+            por_materia: dict[str, list[dict[str, Any]]] = {}
+            for ev in calificadas:
+                por_materia.setdefault(ev["materia"], []).append(ev)
+
+            resumen_materias = []
+            for nombre_mat, lista in por_materia.items():
+                peso_total = sum(float(ev["porcentaje"]) for ev in lista)
+                if peso_total <= 0:
+                    continue
+                promedio = sum(float(ev["calificacion"]) * float(ev["porcentaje"]) for ev in lista) / peso_total
+                acumulado = sum(float(ev["calificacion"]) * (float(ev["porcentaje"]) / 100.0) for ev in lista)
+                resumen_materias.append((nombre_mat, promedio, peso_total, acumulado))
+
+            for inicio in range(0, len(resumen_materias), 3):
+                fila = resumen_materias[inicio : inicio + 3]
+                cols = st.columns(len(fila))
+                for col, (nombre_mat, promedio, peso_total, acumulado) in zip(cols, fila):
+                    col.metric(
+                        nombre_mat,
+                        f"{promedio:.2f} / 20",
+                        help=(
+                            f"Evaluado: {peso_total:g} % de la materia · "
+                            f"Puntos acumulados: {acumulado:.2f} / 20"
+                        ),
+                    )
+            st.caption(
+                "El promedio ponderado se calcula únicamente sobre el porcentaje ya calificado de cada materia."
+            )
 
     with st.expander("Agregar una evaluación", expanded=not evaluaciones):
         with st.form("form_evaluacion", clear_on_submit=True):
@@ -406,6 +446,83 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
                 st.session_state.pop("plan_reajustado", None)
                 avisar("Evaluación guardada. Tu calendario ya la incluye.")
                 st.rerun()
+
+    if evaluaciones:
+        with st.expander("Registrar calificación, completar o eliminar evaluación", expanded=False):
+            etiquetas_gestion = {
+                f"#{e['id']} · {e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e
+                for e in evaluaciones
+            }
+            seleccion_gestion = st.selectbox(
+                "Elige la evaluación que quieres actualizar",
+                list(etiquetas_gestion),
+                key="perfil_gestion_eval",
+            )
+            ev_sel = etiquetas_gestion[seleccion_gestion]
+
+            col_nota, col_acciones = st.columns(2)
+            with col_nota:
+                nota_inicial = float(ev_sel["calificacion"]) if ev_sel.get("calificacion") is not None else 15.0
+                nota = st.number_input(
+                    "Calificación obtenida (0 a 20)",
+                    min_value=0.0,
+                    max_value=20.0,
+                    value=nota_inicial,
+                    step=0.5,
+                    format="%.2f",
+                    key=f"nota_eval_{ev_sel['id']}",
+                )
+                if st.button(
+                    "Guardar nota y marcar completada",
+                    key=f"btn_nota_{ev_sel['id']}",
+                    type="primary",
+                    icon=":material/task_alt:",
+                    use_container_width=True,
+                ):
+                    registrar_calificacion(
+                        ev_sel["id"], estudiante["id"], ev_sel["materia_id"], float(nota)
+                    )
+                    actualizar_estado_evaluacion(
+                        ev_sel["id"], estudiante["id"], ev_sel["materia_id"], 1
+                    )
+                    st.session_state.pop("plan_reajustado", None)
+                    avisar(f"Calificación de {ev_sel['materia']} ({nota:.2f}/20) registrada.")
+                    st.rerun()
+
+            with col_acciones:
+                esta_completada = bool(ev_sel["completada"])
+                texto_estado = "Marcar como pendiente" if esta_completada else "Marcar como completada (sin nota)"
+                nuevo_estado = 0 if esta_completada else 1
+                if st.button(
+                    texto_estado,
+                    key=f"btn_estado_{ev_sel['id']}",
+                    icon=":material/undo:" if esta_completada else ":material/check_circle:",
+                    use_container_width=True,
+                ):
+                    actualizar_estado_evaluacion(
+                        ev_sel["id"], estudiante["id"], ev_sel["materia_id"], nuevo_estado
+                    )
+                    st.session_state.pop("plan_reajustado", None)
+                    avisar(
+                        f"{ev_sel['materia']} marcada como {'pendiente' if nuevo_estado == 0 else 'completada'}."
+                    )
+                    st.rerun()
+
+                confirmar_borrado = st.checkbox(
+                    "Confirmar eliminación permanente de esta evaluación",
+                    key=f"confirm_del_{ev_sel['id']}",
+                )
+                if st.button(
+                    "Eliminar evaluación",
+                    key=f"btn_del_{ev_sel['id']}",
+                    icon=":material/delete:",
+                    disabled=not confirmar_borrado,
+                    use_container_width=True,
+                ):
+                    eliminar_evaluacion(ev_sel["id"], estudiante["id"], ev_sel["materia_id"])
+                    st.session_state.pop("plan_reajustado", None)
+                    avisar(f"Evaluación de {ev_sel['materia']} eliminada.")
+                    st.rerun()
 
     if evaluaciones:
         st.subheader("Cómo estudiar cada evaluación")
