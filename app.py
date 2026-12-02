@@ -278,7 +278,7 @@ def pantalla_ingreso() -> None:
                 st.info(error)
 
         with tab_crear:
-            with st.form("form_registro"):
+            with st.form("form_registro", enter_to_submit=False):
                 nombre = st.text_input("Nombre", key="registro_nombre")
                 correo_nuevo = st.text_input("Correo", key="registro_correo")
                 carrera = st.text_input("Carrera", key="registro_carrera")

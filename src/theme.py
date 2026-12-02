@@ -123,7 +123,7 @@ html, body { overscroll-behavior:none; }
 [data-testid="stSidebar"] { background:$superficie; border-right:1px solid $borde; }
 [data-testid="stSidebarCollapseButton"] *, [data-testid="stExpandSidebarButton"] *,
 [data-testid="collapsedControl"] * { color:$texto !important; }
-#MainMenu, footer { visibility:hidden; }
+#MainMenu, footer, [data-testid="InputInstructions"] { display:none !important; }
 
 /* Botones táctiles (respuesta asimétrica: 220ms spring en reposo/hover, 85ms seco al clic) */
 .stApp button {
