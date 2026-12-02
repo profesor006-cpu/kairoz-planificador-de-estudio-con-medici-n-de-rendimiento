@@ -8,7 +8,9 @@ Documentación técnica de funciones y referencias de uso añadida.
 
 from __future__ import annotations
 
+import base64
 import csv
+import html
 import io
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -353,6 +355,58 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
     c2.metric("Franja preferida", estudiante["franja_preferida"])
     c3.metric("Evaluaciones pendientes", len(pendientes))
 
+    # Semáforo de Saturación Semanal ("Índice de Carga")
+    if pendientes:
+        diag_carga = reajustar_calendario(
+            evaluaciones,
+            (date.today() - timedelta(days=1)).isoformat(),
+            float(estudiante["horas_disponibles_dia"]),
+        )
+        h_pend = float(diag_carga["horas_pendientes"])
+        h_disp = float(diag_carga["horas_disponibles"])
+        indice_carga = (h_pend / h_disp * 100.0) if h_disp > 0 else 100.0
+
+        if indice_carga > 100.0 or diag_carga["requiere_modo_rescate"]:
+            nivel_carga = "Alerta de saturación"
+            mensaje_carga = (
+                f"Necesitas {h_pend:g} h y dispones de {h_disp:g} h en tu ventana actual "
+                f"({indice_carga:.0f} % de capacidad). Te conviene activar el Modo Rescate."
+            )
+            saturado = True
+        elif indice_carga >= 70.0:
+            nivel_carga = "Semana exigente"
+            mensaje_carga = (
+                f"Tu carga está en {indice_carga:.0f} % ({h_pend:g} h necesarias de {h_disp:g} h disponibles). "
+                "Mantener tus bloques diarios te permitirá llegar a tiempo."
+            )
+            saturado = False
+        else:
+            nivel_carga = "Semana equilibrada"
+            mensaje_carga = (
+                f"Tu carga está en {indice_carga:.0f} % ({h_pend:g} h necesarias de {h_disp:g} h disponibles). "
+                "Tienes margen suficiente para avanzar sin prisas."
+            )
+            saturado = False
+
+        with st.container(border=True):
+            col_info, col_cta = st.columns([3, 1]) if saturado else (st.container(), None)
+            with col_info:
+                st.markdown(f"**Índice de carga semanal · {nivel_carga}** ({indice_carga:.0f} %)")
+                st.progress(min(1.0, max(0.0, indice_carga / 100.0)))
+                st.caption(mensaje_carga)
+            if saturado and col_cta is not None:
+                with col_cta:
+                    st.write("")
+                    st.button(
+                        "Ir al Modo Rescate",
+                        on_click=ir_a,
+                        args=("rescate",),
+                        type="primary",
+                        icon=":material/sos:",
+                        key="perfil_a_rescate",
+                        use_container_width=True,
+                    )
+
     with st.expander("Ajustar mi disponibilidad", expanded=False):
         with st.form("form_disponibilidad"):
             col_h, col_f = st.columns(2)
@@ -677,6 +731,116 @@ def generar_calendario_csv(calendario: list[dict[str, Any]]) -> bytes:
     return buffer.getvalue().encode("utf-8-sig")
 
 
+def generar_reporte_semanal_html(
+    estudiante: dict[str, Any],
+    evaluaciones: list[dict[str, Any]],
+    calendario: list[dict[str, Any]],
+    resultado: dict[str, Any],
+) -> bytes:
+    """Genera un reporte semanal ejecutable en navegador e imprimible a PDF con logo Kronova."""
+    ruta_svg = theme.ruta_logo("logotipo", "claro")
+    logo_html = "<h1 style='margin:0;color:#25285F;'>Kronova</h1>"
+    if ruta_svg.exists():
+        b64 = base64.b64encode(ruta_svg.read_bytes()).decode("ascii")
+        logo_html = f'<img src="data:image/svg+xml;base64,{b64}" alt="Kronova" style="height:40px;">'
+
+    filas_eval = []
+    for e in evaluaciones:
+        rec = recomendar_metodo(e["materia"], e["dificultad"], e["tipo"])
+        nota_txt = f"{e['calificacion']:.2f} / 20" if e.get("calificacion") is not None else "—"
+        estado_txt = "Completada" if e["completada"] else "Pendiente"
+        filas_eval.append(
+            f"<tr>"
+            f"<td><strong>{html.escape(e['materia'])}</strong></td>"
+            f"<td>{html.escape(e['tipo'])}</td>"
+            f"<td>{html.escape(fecha_corta(e['fecha_entrega']))}</td>"
+            f"<td>{e['porcentaje']:g} %</td>"
+            f"<td>{e['horas_completadas']:g} / {e['horas_estimadas']:g} h</td>"
+            f"<td>{nota_txt}</td>"
+            f"<td>{estado_txt}</td>"
+            f"<td>{html.escape(rec['tecnica'])}</td>"
+            f"</tr>"
+        )
+
+    filas_plan = []
+    for b in calendario:
+        m = b["metodo"]
+        mod = MODALIDADES.get(m["modalidad"], m["modalidad"])
+        filas_plan.append(
+            f"<tr>"
+            f"<td>{html.escape(fecha_legible(b['fecha']))}</td>"
+            f"<td><strong>{html.escape(b['materia'])}</strong></td>"
+            f"<td>{b['horas_asignadas']:g} h</td>"
+            f"<td>{html.escape(mod)}</td>"
+            f"<td>{html.escape(m['tecnica'])}</td>"
+            f"</tr>"
+        )
+
+    h_pend = float(resultado.get("horas_pendientes", 0.0))
+    h_disp = float(resultado.get("horas_disponibles", 0.0))
+    carga_pct = (h_pend / h_disp * 100.0) if h_disp > 0 else 100.0
+    hoy_txt = fecha_corta(date.today().isoformat())
+
+    documento = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Reporte semanal · Kronova · {html.escape(estudiante['nombre'])}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+  body {{ font-family:'IBM Plex Sans',sans-serif; background:#F6F7FC; color:#1E2150; margin:0; padding:32px; }}
+  .hoja {{ max-width:920px; margin:0 auto; background:#FFFFFF; border:1px solid #DCDDF2; border-radius:16px; padding:36px 40px; }}
+  .cabecera {{ display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #DCDDF2; padding-bottom:18px; margin-bottom:24px; }}
+  .meta {{ text-align:right; font-size:13px; color:#3F5B9B; }}
+  h2 {{ font-family:'Bricolage Grotesque',sans-serif; color:#25285F; font-size:18px; margin:26px 0 12px; }}
+  .kpis {{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:24px; }}
+  .kpi {{ background:#F6F7FC; border:1px solid #DCDDF2; border-radius:12px; padding:14px 16px; }}
+  .kpi-label {{ font-size:12px; color:#3F5B9B; margin-bottom:4px; }}
+  .kpi-val {{ font-family:'Bricolage Grotesque',sans-serif; font-size:22px; font-weight:800; color:#25285F; }}
+  table {{ width:100%; border-collapse:collapse; font-size:13px; }}
+  th {{ background:#F6F7FC; color:#25285F; text-align:left; padding:10px; border-bottom:2px solid #DCDDF2; }}
+  td {{ padding:9px 10px; border-bottom:1px solid #DCDDF2; }}
+  .pie {{ margin-top:28px; padding-top:14px; border-top:1px solid #DCDDF2; font-size:12px; color:#3F5B9B; display:flex; justify-content:space-between; }}
+  @media print {{ body {{ background:#FFFFFF; padding:0; }} .hoja {{ border:none; border-radius:0; padding:16px; }} }}
+</style>
+</head>
+<body>
+  <div class="hoja">
+    <div class="cabecera">
+      <div>{logo_html}</div>
+      <div class="meta">
+        <div><strong>Reporte semanal de estudio</strong></div>
+        <div>{html.escape(estudiante['nombre'])} · {html.escape(estudiante['carrera'])}</div>
+        <div>Generado el {hoy_txt}</div>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-label">Disponibilidad diaria</div><div class="kpi-val">{estudiante['horas_disponibles_dia']:g} h</div></div>
+      <div class="kpi"><div class="kpi-label">Franja preferida</div><div class="kpi-val">{html.escape(estudiante['franja_preferida'])}</div></div>
+      <div class="kpi"><div class="kpi-label">Horas por cubrir</div><div class="kpi-val">{h_pend:g} h</div></div>
+      <div class="kpi"><div class="kpi-label">Índice de carga</div><div class="kpi-val">{carga_pct:.0f} %</div></div>
+    </div>
+    <h2>Evaluaciones y método recomendado</h2>
+    <table>
+      <thead><tr><th>Materia</th><th>Tipo</th><th>Entrega</th><th>Valor</th><th>Avance</th><th>Nota</th><th>Estado</th><th>Técnica sugerida</th></tr></thead>
+      <tbody>{''.join(filas_eval)}</tbody>
+    </table>
+    <h2>Plan de estudio sugerido</h2>
+    <table>
+      <thead><tr><th>Día</th><th>Materia</th><th>Bloque</th><th>Modalidad</th><th>Técnica</th></tr></thead>
+      <tbody>{''.join(filas_plan)}</tbody>
+    </table>
+    <div class="pie">
+      <span>Kronova · Planificador de estudio con análisis de rendimiento</span>
+      <span>Tip: presiona Ctrl+P para guardar este reporte como PDF.</span>
+    </div>
+  </div>
+</body>
+</html>
+"""
+    return documento.encode("utf-8")
+
+
 def mostrar_plan(calendario: list[dict[str, Any]]) -> None:
     """Agrupa y renderiza los bloques de estudio diarios del calendario generado.
 
@@ -772,9 +936,9 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
 
     if calendario:
         mostrar_plan(calendario)
-        col_ics, col_csv = st.columns(2)
+        col_ics, col_csv, col_rep = st.columns(3)
         col_ics.download_button(
-            "Descargar para calendario (.ics)",
+            "Llevar a mi calendario (.ics)",
             data=generar_calendario_ics(
                 calendario, estudiante["franja_preferida"], estudiante["nombre"]
             ),
@@ -784,11 +948,19 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
             use_container_width=True,
         )
         col_csv.download_button(
-            "Descargar horario en Excel (.csv)",
+            "Descargar horario (.csv)",
             data=generar_calendario_csv(calendario),
             file_name="kronova_calendario.csv",
             mime="text/csv",
             icon=":material/table_view:",
+            use_container_width=True,
+        )
+        col_rep.download_button(
+            "Reporte semanal (.html / PDF)",
+            data=generar_reporte_semanal_html(estudiante, evaluaciones, calendario, resultado),
+            file_name="kronova_reporte_semanal.html",
+            mime="text/html",
+            icon=":material/description:",
             use_container_width=True,
         )
     else:
@@ -967,11 +1139,77 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
         df = None
 
     tabs = st.tabs(
-        ["Resumen", "Por curso", "Horas y asistencia", "Métodos y dificultad", "Rangos", "Tu eficiencia"]
+        [
+            "Simulador y benchmark",
+            "Resumen",
+            "Por curso",
+            "Horas y asistencia",
+            "Métodos y dificultad",
+            "Rangos",
+            "Tu eficiencia",
+        ]
     )
     sin_datos = "Aún no hay datos históricos. Genera data/clean_data.csv con limpiar_dataset() para ver este análisis."
 
     with tabs[0]:
+        if df is None:
+            st.info(sin_datos)
+        else:
+            bench = analytics.calcular_benchmark_estudiante(
+                df, float(estudiante["horas_disponibles_dia"])
+            )
+            with st.container(border=True):
+                st.subheader("Tu perfil frente al Top 20 % de 20.000 estudiantes")
+                st.markdown(
+                    f"Con **{estudiante['horas_disponibles_dia']:g} h/día**, estudias más que el "
+                    f"**{bench['percentil_horas']:.0f} %** de los estudiantes registrados. "
+                    f"El **Top 20 %** (notas desde **{bench['corte_top20']:.1f}**) promedia "
+                    f"**{bench['horas_top20']:.1f} h/día**, **{bench['asistencia_top20']:.0f} %** de asistencia "
+                    f"y usa con mayor frecuencia **{bench['metodo_top20']}**."
+                )
+                st.caption(
+                    f"En exámenes difíciles, pasar de Autoestudio a Mixto eleva el promedio histórico en "
+                    f"{bench['ganancia_mixed_dificil']:+.1f} puntos (y con Coaching en "
+                    f"{bench['ganancia_coaching_dificil']:+.1f} puntos)."
+                )
+                b1, b2, b3 = st.columns(3)
+                b1.metric("Tu percentil de horas", f"Top {max(1, int(round(100 - bench['percentil_horas'])))} %")
+                b2.metric("Horas promedio Top 20 %", f"{bench['horas_top20']:.1f} h / día")
+                b3.metric("Ganancia método Mixto (difícil)", f"{bench['ganancia_mixed_dificil']:+.1f} pts")
+
+            st.subheader("Simulador «¿Qué pasa si...?»")
+            st.caption(
+                "Ajusta tus hábitos y consulta el rango de nota real obtenido por estudiantes similares "
+                "en los 20.000 registros (cálculo estadístico por promedios y percentiles, sin caja negra)."
+            )
+            s1, s2 = st.columns(2)
+            horas_def = min(8.0, max(0.5, float(estudiante["horas_disponibles_dia"])))
+            sim_horas = s1.slider("Horas de estudio al día", 0.5, 8.0, horas_def, 0.5, key="sim_horas")
+            sim_asist = s2.slider("Asistencia a clases (%)", 40, 100, 85, 5, key="sim_asist")
+            s3, s4 = st.columns(2)
+            sim_sueno = s3.slider("Horas de sueño", 4.0, 10.0, 7.0, 0.5, key="sim_sueno")
+            sim_metodo = s4.selectbox(
+                "Método de estudio",
+                list(MODALIDADES),
+                index=list(MODALIDADES).index("mixed"),
+                format_func=MODALIDADES.get,
+                key="sim_metodo",
+            )
+
+            sim = analytics.simular_escenario_academico(
+                df, sim_horas, float(sim_asist), sim_sueno, sim_metodo
+            )
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("Nota esperada", f"{sim['nota_esperada']:.1f} / 100")
+            k2.metric("Rango real (P25–P75)", f"{sim['p25']:.1f} – {sim['p75']:.1f}")
+            k3.metric("Vs. promedio global", f"{sim['delta_global']:+.1f} pts")
+            k4.metric("Vs. autoestudio", f"{sim['delta_vs_autoestudio']:+.1f} pts")
+            st.caption(
+                f"Calculado sobre {sim['n_similares']:,} estudiantes reales con hábitos similares "
+                f"(promedio global del dataset: {sim['promedio_global']:.1f}).".replace(",", ".")
+            )
+
+    with tabs[1]:
         if df is None:
             st.info(sin_datos)
         else:
@@ -994,7 +1232,7 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
             numericas = [c for c in ("age", "study_hours", "class_attendance", "sleep_hours", "exam_score") if c in df]
             st.table(df[numericas].describe().T.round(2))
 
-    with tabs[1]:
+    with tabs[2]:
         if df is None:
             st.info(sin_datos)
         else:
@@ -1004,7 +1242,7 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 por_curso = df.groupby("course")["exam_score"].agg(["mean", "count"]).round(2)
                 st.table(por_curso.rename(columns={"mean": "Nota promedio", "count": "Estudiantes"}).sort_values("Nota promedio", ascending=False))
 
-    with tabs[2]:
+    with tabs[3]:
         if df is None:
             st.info(sin_datos)
         else:
@@ -1015,7 +1253,7 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
             c1.metric("Horas de estudio y nota", f"{corr.loc['study_hours', 'exam_score']:.2f}", help="Correlación")
             c2.metric("Asistencia y nota", f"{corr.loc['class_attendance', 'exam_score']:.2f}", help="Correlación")
 
-    with tabs[3]:
+    with tabs[4]:
         if df is None:
             st.info(sin_datos)
         else:
@@ -1025,14 +1263,14 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 cruce = df.pivot_table(index="study_method", columns="exam_difficulty", values="exam_score", aggfunc="mean").round(1)
                 st.table(cruce)
 
-    with tabs[4]:
+    with tabs[5]:
         if df is None:
             st.info(sin_datos)
         else:
             st.caption("Cuántos estudiantes hay en cada rango de rendimiento: bajo (< 60), medio (60 a 79,9) y alto (80 o más).")
             mostrar_figura("graficar_rangos_rendimiento")
 
-    with tabs[5]:
+    with tabs[6]:
         sesiones = obtener_sesiones_df(estudiante["id"])
         if sesiones.empty:
             st.info("Aún no tienes sesiones registradas. Registra la primera en Calendario para ver tus horas de mayor eficiencia.")
