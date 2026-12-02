@@ -43,17 +43,42 @@ ETIQUETAS_DIFICULTAD = {
 }
 
 
-def aplicar_estilo_kronova() -> None:
-    """Aplica la paleta y tipografía oficial de Kronova a Matplotlib."""
-    plt.rcParams["axes.prop_cycle"] = plt.cycler(color=KRONOVA)
-    plt.rcParams["figure.facecolor"] = BLANCO_ESCARCHA
-    plt.rcParams["axes.facecolor"] = BLANCO_ESCARCHA
-    plt.rcParams["axes.edgecolor"] = BORDE_SUAVE
-    plt.rcParams["axes.labelcolor"] = TEXTO
-    plt.rcParams["text.color"] = TEXTO
-    plt.rcParams["xtick.color"] = TEXTO
-    plt.rcParams["ytick.color"] = TEXTO
-    plt.rcParams["grid.color"] = BORDE_SUAVE
+def _paleta_grafica(oscuro: bool = False) -> dict[str, str]:
+    """Devuelve colores de alto contraste para Matplotlib según tema claro u oscuro."""
+    if oscuro:
+        return {
+            "fondo": TEXTO,
+            "borde": AZUL_PIZARRA,
+            "texto": BLANCO_ESCARCHA,
+            "primario": AZUL_GLACIAR,
+            "secundario": VIOLETA_NIEBLA,
+            "terciario": AZUL_PIZARRA,
+            "acento": BLANCO_ESCARCHA,
+        }
+    return {
+        "fondo": BLANCO_ESCARCHA,
+        "borde": BORDE_SUAVE,
+        "texto": TEXTO,
+        "primario": INDIGO,
+        "secundario": AZUL_PIZARRA,
+        "terciario": VIOLETA_NIEBLA,
+        "acento": AZUL_GLACIAR,
+    }
+
+
+def aplicar_estilo_kronova(oscuro: bool = False) -> None:
+    """Aplica la paleta y tipografía oficial de Kronova a Matplotlib (modo claro u oscuro)."""
+    p = _paleta_grafica(oscuro)
+    ciclo = [p["primario"], p["secundario"], p["terciario"], p["acento"]]
+    plt.rcParams["axes.prop_cycle"] = plt.cycler(color=ciclo)
+    plt.rcParams["figure.facecolor"] = p["fondo"]
+    plt.rcParams["axes.facecolor"] = p["fondo"]
+    plt.rcParams["axes.edgecolor"] = p["borde"]
+    plt.rcParams["axes.labelcolor"] = p["texto"]
+    plt.rcParams["text.color"] = p["texto"]
+    plt.rcParams["xtick.color"] = p["texto"]
+    plt.rcParams["ytick.color"] = p["texto"]
+    plt.rcParams["grid.color"] = p["borde"]
     plt.rcParams["grid.linestyle"] = "--"
     plt.rcParams["grid.linewidth"] = 0.8
     plt.rcParams["font.family"] = "sans-serif"
@@ -69,15 +94,16 @@ def _asegurar_directorio_outputs() -> None:
     os.makedirs(OUTPUTS_DIR, exist_ok=True)
 
 
-def _limpiar_ejes(ax: plt.Axes, grid_axis: str = "y") -> None:
+def _limpiar_ejes(ax: plt.Axes, grid_axis: str = "y", oscuro: bool = False) -> None:
     """Elimina bordes innecesarios y deja una grilla discreta."""
+    borde = _paleta_grafica(oscuro)["borde"]
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.spines["left"].set_color(BORDE_SUAVE)
-    ax.spines["bottom"].set_color(BORDE_SUAVE)
+    ax.spines["left"].set_color(borde)
+    ax.spines["bottom"].set_color(borde)
     ax.tick_params(length=0)
     if grid_axis in ("x", "y", "both"):
-        ax.grid(axis=grid_axis, alpha=0.85)
+        ax.grid(axis=grid_axis, alpha=0.55 if oscuro else 0.85)
         ax.set_axisbelow(True)
 
 
@@ -166,16 +192,17 @@ def resumen_estudiante(
 
 
 def graficar_rendimiento_por_curso(
-    df: pd.DataFrame, guardar: bool = True
+    df: pd.DataFrame, guardar: bool = True, oscuro: bool = False
 ) -> matplotlib.figure.Figure:
     """Genera gráfico de promedio de notas por curso (outputs/01_rendimiento_cursos.png)."""
-    aplicar_estilo_kronova()
+    aplicar_estilo_kronova(oscuro)
+    p = _paleta_grafica(oscuro)
     promedios = df.groupby("course")["exam_score"].mean().sort_values(ascending=True)
     media_global = float(df["exam_score"].mean())
 
     fig, ax = plt.subplots(figsize=(8.2, 4.8))
     colores = [
-        INDIGO if i == len(promedios) - 1 else AZUL_PIZARRA
+        p["primario"] if i == len(promedios) - 1 else p["secundario"]
         for i in range(len(promedios))
     ]
 
@@ -184,7 +211,7 @@ def graficar_rendimiento_por_curso(
 
     ax.axvline(
         media_global,
-        color=VIOLETA_NIEBLA,
+        color=p["acento"] if oscuro else VIOLETA_NIEBLA,
         linestyle="--",
         linewidth=1.5,
         label=f"Promedio general ({media_global:.1f})",
@@ -199,14 +226,14 @@ def graficar_rendimiento_por_curso(
             ha="left",
             fontsize=9.5,
             fontweight="bold",
-            color=TEXTO,
+            color=p["texto"],
         )
 
     ax.set_xlim(0, min(100, float(promedios.max()) + 10))
     ax.set_xlabel("Nota promedio (0–100)")
     ax.set_title("Rendimiento promedio por carrera o curso", loc="left", pad=14)
     ax.legend(frameon=False, loc="upper right", bbox_to_anchor=(1.0, 1.11))
-    _limpiar_ejes(ax, grid_axis="x")
+    _limpiar_ejes(ax, grid_axis="x", oscuro=oscuro)
     fig.tight_layout()
 
     if guardar:
@@ -218,9 +245,11 @@ def graficar_horas_y_asistencia(
     df: pd.DataFrame,
     guardar: bool = True,
     horas_usuario: float | None = None,
+    oscuro: bool = False,
 ) -> matplotlib.figure.Figure:
     """Genera gráfico de relación entre horas de estudio, asistencia y nota (outputs/02_horas_asistencia.png)."""
-    aplicar_estilo_kronova()
+    aplicar_estilo_kronova(oscuro)
+    p = _paleta_grafica(oscuro)
     muestra = df.sample(n=min(1500, len(df)), random_state=42)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.8, 4.6), sharey=True)
@@ -231,7 +260,7 @@ def graficar_horas_y_asistencia(
         muestra["study_hours"],
         muestra["exam_score"],
         color=VIOLETA_NIEBLA,
-        alpha=0.22,
+        alpha=0.25 if oscuro else 0.22,
         s=14,
         edgecolors="none",
     )
@@ -242,7 +271,7 @@ def graficar_horas_y_asistencia(
     ax1.plot(
         tend_h["x"],
         tend_h["y"],
-        color=INDIGO,
+        color=p["primario"],
         linewidth=2.6,
         marker="o",
         markersize=5.5,
@@ -251,9 +280,10 @@ def graficar_horas_y_asistencia(
     if horas_usuario is not None:
         x_max = float(df["study_hours"].max())
         x_pos = min(max(float(horas_usuario), 0.0), x_max)
+        color_linea = BLANCO_ESCARCHA if oscuro else AZUL_GLACIAR
         ax1.axvline(
             x_pos,
-            color=AZUL_GLACIAR,
+            color=color_linea,
             linestyle="--",
             linewidth=2.2,
             zorder=4,
@@ -265,19 +295,19 @@ def graficar_horas_y_asistencia(
             x_pos + desplazamiento,
             96,
             f"Tú estás aquí ({horas_usuario:g} h)",
-            color=INDIGO,
+            color=p["texto"],
             fontsize=8.5,
             fontweight="bold",
             ha=alineacion,
             va="top",
-            bbox=dict(boxstyle="round,pad=0.3", facecolor=BLANCO_ESCARCHA, edgecolor=AZUL_GLACIAR, lw=1.2),
+            bbox=dict(boxstyle="round,pad=0.3", facecolor=p["fondo"], edgecolor=color_linea, lw=1.2),
             zorder=5,
         )
     ax1.set_title("Horas de estudio frente a la nota", loc="left", pad=10)
     ax1.set_xlabel("Horas de estudio diarias")
     ax1.set_ylabel("Nota del examen (0–100)")
     ax1.legend(frameon=False, loc="lower right")
-    _limpiar_ejes(ax1, grid_axis="y")
+    _limpiar_ejes(ax1, grid_axis="y", oscuro=oscuro)
 
     # Panel 2: Asistencia vs Nota
     corr_a = float(df["class_attendance"].corr(df["exam_score"]))
@@ -285,7 +315,7 @@ def graficar_horas_y_asistencia(
         muestra["class_attendance"],
         muestra["exam_score"],
         color=AZUL_GLACIAR,
-        alpha=0.22,
+        alpha=0.25 if oscuro else 0.22,
         s=14,
         edgecolors="none",
     )
@@ -296,7 +326,7 @@ def graficar_horas_y_asistencia(
     ax2.plot(
         tend_a["x"],
         tend_a["y"],
-        color=AZUL_PIZARRA,
+        color=p["secundario"],
         linewidth=2.6,
         marker="o",
         markersize=5.5,
@@ -305,7 +335,7 @@ def graficar_horas_y_asistencia(
     ax2.set_title("Asistencia a clase frente a la nota", loc="left", pad=10)
     ax2.set_xlabel("Asistencia a clase (%)")
     ax2.legend(frameon=False, loc="upper left")
-    _limpiar_ejes(ax2, grid_axis="y")
+    _limpiar_ejes(ax2, grid_axis="y", oscuro=oscuro)
 
     fig.tight_layout()
     if guardar:
@@ -314,10 +344,11 @@ def graficar_horas_y_asistencia(
 
 
 def graficar_metodos_y_dificultad(
-    df: pd.DataFrame, guardar: bool = True
+    df: pd.DataFrame, guardar: bool = True, oscuro: bool = False
 ) -> matplotlib.figure.Figure:
     """Genera gráfico de notas según study_method y exam_difficulty (outputs/03_metodos_dificultad.png)."""
-    aplicar_estilo_kronova()
+    aplicar_estilo_kronova(oscuro)
+    p = _paleta_grafica(oscuro)
     tabla = df.pivot_table(
         index="study_method",
         columns="exam_difficulty",
@@ -337,11 +368,11 @@ def graficar_metodos_y_dificultad(
     fig, ax = plt.subplots(figsize=(9.2, 5.0))
     x = np.arange(len(tabla.index))
     ancho = 0.25
-    colores_dif = {
-        "easy": AZUL_GLACIAR,
-        "moderate": AZUL_PIZARRA,
-        "hard": INDIGO,
-    }
+    colores_dif = (
+        {"easy": AZUL_GLACIAR, "moderate": VIOLETA_NIEBLA, "hard": AZUL_PIZARRA}
+        if oscuro
+        else {"easy": AZUL_GLACIAR, "moderate": AZUL_PIZARRA, "hard": INDIGO}
+    )
 
     for idx, dif in enumerate(orden_dif):
         desplazamiento = (idx - (len(orden_dif) - 1) / 2) * ancho
@@ -362,7 +393,7 @@ def graficar_metodos_y_dificultad(
                     ha="center",
                     va="bottom",
                     fontsize=8.5,
-                    color=TEXTO,
+                    color=p["texto"],
                 )
 
     etiquetas_x = [ETIQUETAS_METODO.get(m, m) for m in tabla.index]
@@ -376,7 +407,7 @@ def graficar_metodos_y_dificultad(
         pad=12,
     )
     ax.legend(frameon=False, ncol=3, loc="upper right")
-    _limpiar_ejes(ax, grid_axis="y")
+    _limpiar_ejes(ax, grid_axis="y", oscuro=oscuro)
     fig.tight_layout()
 
     if guardar:
@@ -385,17 +416,22 @@ def graficar_metodos_y_dificultad(
 
 
 def graficar_rangos_rendimiento(
-    df: pd.DataFrame, guardar: bool = True
+    df: pd.DataFrame, guardar: bool = True, oscuro: bool = False
 ) -> matplotlib.figure.Figure:
     """Genera gráfico de distribución por performance_band (outputs/04_rangos_rendimiento.png)."""
-    aplicar_estilo_kronova()
+    aplicar_estilo_kronova(oscuro)
+    p = _paleta_grafica(oscuro)
     df_band = _asegurar_performance_band(df)
     orden = ["Bajo", "Medio", "Alto"]
     conteos = df_band["performance_band"].value_counts().reindex(orden, fill_value=0)
     total = max(1, int(conteos.sum()))
 
     fig, ax = plt.subplots(figsize=(7.6, 4.6))
-    colores = [VIOLETA_NIEBLA, AZUL_PIZARRA, INDIGO]
+    colores = (
+        [AZUL_PIZARRA, VIOLETA_NIEBLA, AZUL_GLACIAR]
+        if oscuro
+        else [VIOLETA_NIEBLA, AZUL_PIZARRA, INDIGO]
+    )
     barras = ax.bar(orden, conteos.values, color=colores, width=0.52)
 
     for barra, cant in zip(barras, conteos.values):
@@ -408,14 +444,14 @@ def graficar_rangos_rendimiento(
             va="bottom",
             fontsize=9.5,
             fontweight="bold",
-            color=TEXTO,
+            color=p["texto"],
         )
 
     ax.set_ylim(0, float(conteos.max()) * 1.22 if conteos.max() > 0 else 10)
     ax.set_xlabel("Rango de rendimiento (< 60 Bajo, 60–79.9 Medio, >= 80 Alto)")
     ax.set_ylabel("Cantidad de estudiantes")
     ax.set_title("Distribución de estudiantes por rango de nota", loc="left", pad=12)
-    _limpiar_ejes(ax, grid_axis="y")
+    _limpiar_ejes(ax, grid_axis="y", oscuro=oscuro)
     fig.tight_layout()
 
     if guardar:
@@ -424,10 +460,11 @@ def graficar_rangos_rendimiento(
 
 
 def graficar_eficiencia_horaria(
-    sesiones_df: pd.DataFrame, guardar: bool = True
+    sesiones_df: pd.DataFrame, guardar: bool = True, oscuro: bool = False
 ) -> matplotlib.figure.Figure:
     """Genera gráfico de eficiencia promedio por franja horaria desde SQLite (outputs/05_eficiencia_horaria.png)."""
-    aplicar_estilo_kronova()
+    aplicar_estilo_kronova(oscuro)
+    p = _paleta_grafica(oscuro)
     fig, ax = plt.subplots(figsize=(7.6, 4.5))
 
     if sesiones_df.empty:
@@ -438,7 +475,7 @@ def graficar_eficiencia_horaria(
             ha="center",
             va="center",
             fontsize=10.5,
-            color=TEXTO,
+            color=p["texto"],
             transform=ax.transAxes,
         )
         ax.set_xticks([])
@@ -465,7 +502,7 @@ def graficar_eficiencia_horaria(
 
     mejor_franja = resumen["eficiencia_prom"].idxmax()
     colores = [
-        INDIGO if franja == mejor_franja else VIOLETA_NIEBLA
+        p["primario"] if franja == mejor_franja else p["secundario"]
         for franja in resumen.index
     ]
 
@@ -484,14 +521,13 @@ def graficar_eficiencia_horaria(
             va="bottom",
             fontsize=9,
             fontweight="bold" if franja == mejor_franja else "normal",
-            color=TEXTO,
+            color=p["texto"],
         )
         if franja == mejor_franja:
-            # Acento puntual en azul glaciar (pág. 5 de identidad visual)
             ax.plot(
                 [barra.get_x(), barra.get_x() + barra.get_width()],
                 [valor, valor],
-                color=AZUL_GLACIAR,
+                color=p["acento"],
                 linewidth=4.0,
                 solid_capstyle="butt",
             )
@@ -503,7 +539,7 @@ def graficar_eficiencia_horaria(
         loc="left",
         pad=12,
     )
-    _limpiar_ejes(ax, grid_axis="y")
+    _limpiar_ejes(ax, grid_axis="y", oscuro=oscuro)
     fig.tight_layout()
 
     if guardar:

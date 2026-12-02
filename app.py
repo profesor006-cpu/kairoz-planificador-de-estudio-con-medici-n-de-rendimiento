@@ -209,33 +209,32 @@ def datos_historicos() -> pd.DataFrame:
 
 
 @st.cache_resource(show_spinner=False)
-def figura_historica(nombre: str):
+def figura_historica(nombre: str, oscuro: bool = False):
     """Genera y cachea una figura de Matplotlib a partir de los datos históricos.
 
     Qué hace:
         Busca dinámicamente en el módulo `analytics` la función indicada por `nombre` y la ejecuta
-        con `datos_historicos()` y `guardar=False` para obtener el objeto `Figure`.
+        con `datos_historicos()`, `guardar=False` y el tema activo (`oscuro`) para obtener el objeto `Figure`.
 
     Dónde se usa en el código:
         - `mostrar_figura()`: para recuperar el gráfico cacheado antes de dibujarlo en Streamlit.
     """
-    return getattr(analytics, nombre)(datos_historicos(), guardar=False)
+    return getattr(analytics, nombre)(datos_historicos(), guardar=False, oscuro=oscuro)
 
 
 def mostrar_figura(nombre: str) -> None:
     """Despliega en la interfaz un gráfico histórico manejando posibles errores de renderizado.
 
     Qué hace:
-        Llama a `figura_historica(nombre)` y renderiza la figura con `st.pyplot()`. Si ocurre
+        Llama a `figura_historica(nombre, oscuro)` y renderiza la figura con `st.pyplot()`. Si ocurre
         cualquier excepción, captura el fallo y muestra un mensaje informativo sin interrumpir la app.
 
     Dónde se usa en el código:
         - `vista_analisis()`: en las pestañas "Por curso" (`graficar_rendimiento_por_curso`),
-          "Horas y asistencia" (`graficar_horas_y_asistencia`), "Métodos y dificultad"
-          (`graficar_metodos_y_dificultad`) y "Rangos" (`graficar_rangos_rendimiento`).
+          "Métodos y dificultad" (`graficar_metodos_y_dificultad`) y "Rangos" (`graficar_rangos_rendimiento`).
     """
     try:
-        st.pyplot(figura_historica(nombre), clear_figure=False)
+        st.pyplot(figura_historica(nombre, theme.tema_actual() == "oscuro"), clear_figure=False)
     except Exception as exc:  # noqa: BLE001 - la interfaz no debe caerse por un gráfico
         st.info("Este gráfico no está disponible por ahora.")
         st.caption(f"Detalle técnico: {exc}")
@@ -257,69 +256,70 @@ def pantalla_ingreso() -> None:
     with derecha:
         theme.boton_tema("tema_ingreso")
 
-    _, centro, _ = st.columns([1, 1.4, 1])
+    _, centro, _ = st.columns([1, 1.5, 1])
     with centro:
-        theme.logo_centrado("logotipo", 240)
-        st.markdown(
-            "<p style='text-align:center;margin-bottom:1.5rem'>Estudia con tiempo, no contra él.</p>",
-            unsafe_allow_html=True,
-        )
-        tab_ingresar, tab_crear = st.tabs(["Ingresar", "Crear cuenta"])
+        with st.container(border=True):
+            theme.logo_centrado("logotipo", 220)
+            st.markdown(
+                "<p style='text-align:center;margin-bottom:1.25rem;opacity:0.85'>Estudia con tiempo, no contra él.</p>",
+                unsafe_allow_html=True,
+            )
+            tab_ingresar, tab_crear = st.tabs(["Ingresar", "Crear cuenta"])
 
-        with tab_ingresar:
-            with st.form("form_ingreso"):
-                correo = st.text_input("Correo", key="ingreso_correo")
-                contrasena = st.text_input("Contraseña", type="password", key="ingreso_contrasena")
-                enviar = st.form_submit_button("Ingresar", type="primary", use_container_width=True)
-            if enviar:
-                estudiante, error = auth.iniciar_sesion(correo, contrasena)
-                if estudiante:
-                    st.session_state["estudiante"] = estudiante
-                    st.session_state["seccion"] = "perfil"
-                    st.rerun()
-                st.info(error)
-            st.divider()
-            if st.button(
-                "Probar con cuenta demo (Camila)",
-                key="btn_demo_rapido",
-                icon=":material/play_circle:",
-                use_container_width=True,
-            ):
-                est_demo, err_demo = auth.iniciar_sesion("camila@example.com", "123456Y")
-                if est_demo:
-                    st.session_state["estudiante"] = est_demo
-                    st.session_state["seccion"] = "perfil"
-                    avisar("Ingresaste con el perfil de demostración de Camila Rojas.")
-                    st.rerun()
-                else:
-                    st.info(err_demo)
+            with tab_ingresar:
+                with st.form("form_ingreso"):
+                    correo = st.text_input("Correo", key="ingreso_correo")
+                    contrasena = st.text_input("Contraseña", type="password", key="ingreso_contrasena")
+                    enviar = st.form_submit_button("Ingresar", type="primary", use_container_width=True)
+                if enviar:
+                    estudiante, error = auth.iniciar_sesion(correo, contrasena)
+                    if estudiante:
+                        st.session_state["estudiante"] = estudiante
+                        st.session_state["seccion"] = "perfil"
+                        st.rerun()
+                    st.info(error)
+                st.divider()
+                if st.button(
+                    "Probar con cuenta demo (Camila)",
+                    key="btn_demo_rapido",
+                    icon=":material/play_circle:",
+                    use_container_width=True,
+                ):
+                    est_demo, err_demo = auth.iniciar_sesion("camila@example.com", "123456Y")
+                    if est_demo:
+                        st.session_state["estudiante"] = est_demo
+                        st.session_state["seccion"] = "perfil"
+                        avisar("Ingresaste con el perfil de demostración de Camila Rojas.")
+                        st.rerun()
+                    else:
+                        st.info(err_demo)
 
-        with tab_crear:
-            with st.form("form_registro", enter_to_submit=False):
-                nombre = st.text_input("Nombre", key="registro_nombre")
-                correo_nuevo = st.text_input("Correo", key="registro_correo")
-                carrera = st.text_input("Carrera", key="registro_carrera")
-                c1, c2 = st.columns(2)
-                horas = c1.number_input("Horas de estudio por día", 0.5, 16.0, 3.0, 0.5, key="registro_horas")
-                franja = c2.selectbox("Franja preferida", FRANJAS, key="registro_franja")
-                clave = st.text_input(
-                    "Contraseña", type="password", key="registro_clave",
-                    help=f"Mínimo {auth.LONGITUD_MINIMA} caracteres.",
-                )
-                confirmacion = st.text_input("Repite la contraseña", type="password", key="registro_confirmacion")
-                crear = st.form_submit_button("Crear cuenta", type="primary", use_container_width=True)
-            if crear:
-                estudiante, error = auth.registrar_estudiante(
-                    nombre, correo_nuevo, clave, confirmacion, carrera, horas, franja
-                )
-                if estudiante:
-                    st.session_state["estudiante"] = estudiante
-                    st.session_state["seccion"] = "perfil"
-                    st.session_state["mostrar_tutorial"] = True
-                    st.session_state["tutorial_cerrado"] = False
-                    avisar("Tu cuenta está lista. Revisa la guía rápida y agrega tu primera evaluación.")
-                    st.rerun()
-                st.info(error)
+            with tab_crear:
+                with st.form("form_registro", enter_to_submit=False):
+                    nombre = st.text_input("Nombre", key="registro_nombre")
+                    correo_nuevo = st.text_input("Correo", key="registro_correo")
+                    carrera = st.text_input("Carrera", key="registro_carrera")
+                    c1, c2 = st.columns(2)
+                    horas = c1.number_input("Horas de estudio por día", 0.5, 16.0, 3.0, 0.5, key="registro_horas")
+                    franja = c2.selectbox("Franja preferida", FRANJAS, key="registro_franja")
+                    clave = st.text_input(
+                        "Contraseña", type="password", key="registro_clave",
+                        help=f"Mínimo {auth.LONGITUD_MINIMA} caracteres.",
+                    )
+                    confirmacion = st.text_input("Repite la contraseña", type="password", key="registro_confirmacion")
+                    crear = st.form_submit_button("Crear cuenta", type="primary", use_container_width=True)
+                if crear:
+                    estudiante, error = auth.registrar_estudiante(
+                        nombre, correo_nuevo, clave, confirmacion, carrera, horas, franja
+                    )
+                    if estudiante:
+                        st.session_state["estudiante"] = estudiante
+                        st.session_state["seccion"] = "perfil"
+                        st.session_state["mostrar_tutorial"] = True
+                        st.session_state["tutorial_cerrado"] = False
+                        avisar("Tu cuenta está lista. Revisa la guía rápida y agrega tu primera evaluación.")
+                        st.rerun()
+                    st.info(error)
 
 
 # --------------------------------------------------------------------------- barra lateral
@@ -335,9 +335,19 @@ def barra_lateral(estudiante: dict[str, Any]) -> None:
         - `main()`: se ejecuta en todas las pantallas privadas una vez verificada la sesión activa.
     """
     theme.mostrar_logo_lateral()
+    hoy_lat = date.today().isoformat()
+    pendientes_lat = sum(
+        1
+        for e in obtener_evaluaciones(estudiante["id"])
+        if not e["completada"] and e["fecha_entrega"] > hoy_lat
+    )
+    etiqueta_pend = "1 pendiente" if pendientes_lat == 1 else f"{pendientes_lat} pendientes"
     with st.sidebar:
         st.markdown(f"**{estudiante['nombre']}**")
         st.caption(estudiante["carrera"])
+        st.caption(
+            f"{estudiante['horas_disponibles_dia']:g} h/día · {estudiante['franja_preferida']} · {etiqueta_pend}"
+        )
         st.divider()
         actual = st.session_state.get("seccion", "perfil")
         for clave, (titulo, icono) in SECCIONES.items():
@@ -479,323 +489,347 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
                         use_container_width=True,
                     )
 
-    with st.expander("Ajustar mi disponibilidad", expanded=False):
-        with st.form("form_disponibilidad"):
-            col_h, col_f = st.columns(2)
-            nuevas_horas = col_h.number_input(
-                "Horas disponibles por día",
-                min_value=0.5,
-                max_value=16.0,
-                value=float(estudiante["horas_disponibles_dia"]),
-                step=0.5,
-                key="disp_horas",
-            )
-            indice_franja = (
-                FRANJAS.index(estudiante["franja_preferida"])
-                if estudiante["franja_preferida"] in FRANJAS
-                else 0
-            )
-            nueva_franja = col_f.selectbox(
-                "Franja horaria preferida",
-                FRANJAS,
-                index=indice_franja,
-                key="disp_franja",
-            )
-            guardar_disp = st.form_submit_button(
-                "Guardar disponibilidad", type="primary", icon=":material/schedule:"
-            )
-        if guardar_disp:
-            actualizar_disponibilidad_estudiante(
-                estudiante["id"], float(nuevas_horas), nueva_franja
-            )
-            st.session_state["estudiante"]["horas_disponibles_dia"] = float(nuevas_horas)
-            st.session_state["estudiante"]["franja_preferida"] = nueva_franja
-            st.session_state.pop("cal_horas", None)
-            st.session_state.pop("plan_reajustado", None)
-            avisar("Disponibilidad actualizada. Tu calendario ya se adaptó a tu nuevo horario.")
-            st.rerun()
+    tab_evals, tab_gestion, tab_metodos = st.tabs(
+        ["Tus evaluaciones", "Agregar y gestionar", "Cómo estudiar"]
+    )
 
-    st.subheader("Tus evaluaciones")
-    if not evaluaciones:
-        st.info("Aún no tienes evaluaciones. Agrega la primera para armar tu calendario.")
-    else:
-        def estado(e: dict[str, Any]) -> str:
-            """Determina la etiqueta textual del estado de una evaluación ('Completada', 'Pendiente' o 'Vencida')."""
-            if e["completada"]:
-                return "Completada"
-            return "Pendiente" if e["fecha_entrega"] > hoy else "Vencida"
+    with tab_evals:
+        if not evaluaciones:
+            st.info(
+                "Aún no tienes evaluaciones. Abre la pestaña «Agregar y gestionar» para cargar la primera."
+            )
+        else:
+            def estado_y_clase(e: dict[str, Any]) -> tuple[str, str]:
+                if e["completada"]:
+                    return "Completada", "kronova-pill-completada"
+                if e["fecha_entrega"] > hoy:
+                    return "Pendiente", "kronova-pill-pendiente"
+                return "Vencida", "kronova-pill-vencida"
 
-        tabla = pd.DataFrame(
-            {
-                "Materia": [e["materia"] for e in evaluaciones],
-                "Tipo": [e["tipo"] for e in evaluaciones],
-                "Entrega": [fecha_corta(e["fecha_entrega"]) for e in evaluaciones],
-                "Valor": [f"{e['porcentaje']:g} %" for e in evaluaciones],
-                "Dificultad": [f"{e['dificultad']} / 5" for e in evaluaciones],
-                "Avance": [f"{e['horas_completadas']:g} / {e['horas_estimadas']:g} h" for e in evaluaciones],
-                "Nota": [
-                    f"{e['calificacion']:.2f} / 20" if e.get("calificacion") is not None else "—"
-                    for e in evaluaciones
-                ],
-                "Estado": [estado(e) for e in evaluaciones],
-            }
-        ).set_index("Materia")
-        st.table(tabla)
-
-        with st.container(border=True):
-            st.markdown("**Progreso visual por evaluación**")
-            for ev in evaluaciones:
-                estimadas = max(float(ev["horas_estimadas"]), 0.01)
-                completadas = max(float(ev["horas_completadas"]), 0.0)
-                ratio = 1.0 if ev["completada"] else min(1.0, completadas / estimadas)
-                pct = int(round(ratio * 100))
-                st.caption(
-                    f"{ev['materia']} · {ev['tipo']} — "
-                    f"{completadas:g} / {ev['horas_estimadas']:g} h ({pct} %)"
+            filas_html = []
+            for e in evaluaciones:
+                et_estado, cls_estado = estado_y_clase(e)
+                restantes = max(0.0, float(e["horas_estimadas"]) - float(e["horas_completadas"]))
+                nota_txt = f"{e['calificacion']:.2f} / 20" if e.get("calificacion") is not None else "—"
+                rest_txt = "0 h" if e["completada"] else f"<strong>{restantes:g} h</strong>"
+                filas_html.append(
+                    "<tr>"
+                    f"<td><strong>{html.escape(e['materia'])}</strong></td>"
+                    f"<td>{html.escape(e['tipo'])}</td>"
+                    f"<td>{html.escape(fecha_corta(e['fecha_entrega']))}</td>"
+                    f"<td>{e['porcentaje']:g} %</td>"
+                    f"<td>{e['dificultad']} / 5</td>"
+                    f"<td>{e['horas_completadas']:g} / {e['horas_estimadas']:g} h</td>"
+                    f"<td>{rest_txt}</td>"
+                    f"<td>{nota_txt}</td>"
+                    f"<td><span class='kronova-pill {cls_estado}'>{et_estado}</span></td>"
+                    "</tr>"
                 )
-                st.progress(ratio)
+            st.markdown(
+                "<div class='kronova-tabla-wrap'><table class='kronova-tabla'>"
+                "<thead><tr><th>Materia</th><th>Tipo</th><th>Entrega</th><th>Valor</th>"
+                "<th>Dificultad</th><th>Avance</th><th>Restan</th><th>Nota</th><th>Estado</th></tr></thead>"
+                f"<tbody>{''.join(filas_html)}</tbody></table></div>",
+                unsafe_allow_html=True,
+            )
 
-        calificadas = [e for e in evaluaciones if e.get("calificacion") is not None]
-        if calificadas:
-            st.subheader("Promedio ponderado acumulado por materia")
-            por_materia: dict[str, list[dict[str, Any]]] = {}
-            for ev in calificadas:
-                por_materia.setdefault(ev["materia"], []).append(ev)
-
-            resumen_materias = []
-            for nombre_mat, lista in por_materia.items():
-                peso_total = sum(float(ev["porcentaje"]) for ev in lista)
-                if peso_total <= 0:
-                    continue
-                promedio = sum(float(ev["calificacion"]) * float(ev["porcentaje"]) for ev in lista) / peso_total
-                acumulado = sum(float(ev["calificacion"]) * (float(ev["porcentaje"]) / 100.0) for ev in lista)
-                resumen_materias.append((nombre_mat, promedio, peso_total, acumulado))
-
-            for inicio in range(0, len(resumen_materias), 3):
-                fila = resumen_materias[inicio : inicio + 3]
-                cols = st.columns(len(fila))
-                for col, (nombre_mat, promedio, peso_total, acumulado) in zip(cols, fila):
-                    col.metric(
-                        nombre_mat,
-                        f"{promedio:.2f} / 20",
-                        help=(
-                            f"Evaluado: {peso_total:g} % de la materia · "
-                            f"Puntos acumulados: {acumulado:.2f} / 20"
-                        ),
+            with st.container(border=True):
+                st.markdown("**Progreso visual por evaluación**")
+                for ev in evaluaciones:
+                    estimadas = max(float(ev["horas_estimadas"]), 0.01)
+                    completadas = max(float(ev["horas_completadas"]), 0.0)
+                    ratio = 1.0 if ev["completada"] else min(1.0, completadas / estimadas)
+                    pct = int(round(ratio * 100))
+                    st.caption(
+                        f"{ev['materia']} · {ev['tipo']} — "
+                        f"{completadas:g} / {ev['horas_estimadas']:g} h ({pct} %)"
                     )
-            st.caption(
-                "El promedio ponderado se calcula únicamente sobre el porcentaje ya calificado de cada materia."
-            )
+                    st.progress(ratio)
 
-    materias_existentes = [m["nombre"] for m in obtener_materias(estudiante["id"])]
-    with st.expander("Agregar una evaluación", expanded=not evaluaciones):
-        with st.form("form_evaluacion", clear_on_submit=True, enter_to_submit=False):
-            if materias_existentes:
-                cm1, cm2 = st.columns(2)
-                mat_sel = cm1.selectbox(
-                    "Materia existente",
-                    ["Otra materia (escribir nueva)"] + materias_existentes,
-                    key="eval_materia_sel",
+            calificadas = [e for e in evaluaciones if e.get("calificacion") is not None]
+            if calificadas:
+                st.subheader("Promedio ponderado acumulado por materia")
+                por_materia: dict[str, list[dict[str, Any]]] = {}
+                for ev in calificadas:
+                    por_materia.setdefault(ev["materia"], []).append(ev)
+
+                resumen_materias = []
+                for nombre_mat, lista in por_materia.items():
+                    peso_total = sum(float(ev["porcentaje"]) for ev in lista)
+                    if peso_total <= 0:
+                        continue
+                    promedio = sum(float(ev["calificacion"]) * float(ev["porcentaje"]) for ev in lista) / peso_total
+                    acumulado = sum(float(ev["calificacion"]) * (float(ev["porcentaje"]) / 100.0) for ev in lista)
+                    resumen_materias.append((nombre_mat, promedio, peso_total, acumulado))
+
+                for inicio in range(0, len(resumen_materias), 3):
+                    fila = resumen_materias[inicio : inicio + 3]
+                    cols = st.columns(len(fila))
+                    for col, (nombre_mat, promedio, peso_total, acumulado) in zip(cols, fila):
+                        col.metric(
+                            nombre_mat,
+                            f"{promedio:.2f} / 20",
+                            help=(
+                                f"Evaluado: {peso_total:g} % de la materia · "
+                                f"Puntos acumulados: {acumulado:.2f} / 20"
+                            ),
+                        )
+                st.caption(
+                    "El promedio ponderado se calcula únicamente sobre el porcentaje ya calificado de cada materia."
                 )
-                mat_nueva = cm2.text_input(
-                    "O escribe una materia nueva",
-                    placeholder="Ej. Álgebra Lineal",
-                    key="eval_materia",
+
+    with tab_gestion:
+        materias_existentes = [m["nombre"] for m in obtener_materias(estudiante["id"])]
+        with st.expander("Agregar una evaluación", expanded=not evaluaciones):
+            with st.form("form_evaluacion", clear_on_submit=True, enter_to_submit=False):
+                if materias_existentes:
+                    cm1, cm2 = st.columns(2)
+                    mat_sel = cm1.selectbox(
+                        "Materia existente",
+                        ["Otra materia (escribir nueva)"] + materias_existentes,
+                        key="eval_materia_sel",
+                    )
+                    mat_nueva = cm2.text_input(
+                        "O escribe una materia nueva",
+                        placeholder="Ej. Álgebra Lineal",
+                        key="eval_materia",
+                    )
+                else:
+                    mat_sel = "Otra materia (escribir nueva)"
+                    mat_nueva = st.text_input("Materia", placeholder="Ej. Cálculo II", key="eval_materia")
+                c1, c2 = st.columns(2)
+                tipo = c1.selectbox("Tipo", TIPOS, key="eval_tipo")
+                entrega = c2.date_input(
+                    "Fecha de entrega", value=date.today() + timedelta(days=7),
+                    min_value=date.today(), key="eval_fecha",
                 )
-            else:
-                mat_sel = "Otra materia (escribir nueva)"
-                mat_nueva = st.text_input("Materia", placeholder="Ej. Cálculo II", key="eval_materia")
-            c1, c2 = st.columns(2)
-            tipo = c1.selectbox("Tipo", TIPOS, key="eval_tipo")
-            entrega = c2.date_input(
-                "Fecha de entrega", value=date.today() + timedelta(days=7),
-                min_value=date.today(), key="eval_fecha",
-            )
-            c3, c4 = st.columns(2)
-            porcentaje = c3.number_input("Valor en la nota (%)", 1.0, 100.0, 10.0, 1.0, key="eval_porcentaje")
-            horas_estimadas = c4.number_input("Horas que necesitas", 0.5, 200.0, 4.0, 0.5, key="eval_horas")
-            c5, c6 = st.columns(2)
-            dificultad = c5.number_input("Dificultad (1 a 5)", 1, 5, 3, 1, key="eval_dificultad")
-            prioridad = c6.number_input("Importancia de la materia (1 a 5)", 1, 5, 3, 1, key="eval_prioridad")
-            descripcion = st.text_input("Descripción (opcional)", key="eval_descripcion")
-            guardar = st.form_submit_button("Guardar evaluación", type="primary")
-        if guardar:
-            materia_final = mat_nueva.strip() or (
-                mat_sel if mat_sel != "Otra materia (escribir nueva)" else ""
-            )
-            if not materia_final:
-                st.info("Elige una materia existente o escribe el nombre de una nueva para guardar.")
-            else:
-                guardar_evaluacion(
-                    estudiante["id"],
-                    {
-                        "materia": materia_final,
-                        "tipo": tipo,
-                        "descripcion": descripcion.strip() or f"{tipo} de {materia_final}",
-                        "fecha_entrega": entrega.isoformat(),
-                        "porcentaje": porcentaje,
-                        "dificultad": int(dificultad),
-                        "horas_estimadas": horas_estimadas,
-                        "prioridad_materia": int(prioridad),
-                    },
+                c3, c4 = st.columns(2)
+                porcentaje = c3.number_input("Valor en la nota (%)", 1.0, 100.0, 10.0, 1.0, key="eval_porcentaje")
+                horas_estimadas = c4.number_input("Horas que necesitas", 0.5, 200.0, 4.0, 0.5, key="eval_horas")
+                c5, c6 = st.columns(2)
+                dificultad = c5.number_input("Dificultad (1 a 5)", 1, 5, 3, 1, key="eval_dificultad")
+                prioridad = c6.number_input("Importancia de la materia (1 a 5)", 1, 5, 3, 1, key="eval_prioridad")
+                descripcion = st.text_input("Descripción (opcional)", key="eval_descripcion")
+                guardar = st.form_submit_button("Guardar evaluación", type="primary")
+            if guardar:
+                materia_final = mat_nueva.strip() or (
+                    mat_sel if mat_sel != "Otra materia (escribir nueva)" else ""
                 )
+                if not materia_final:
+                    st.info("Elige una materia existente o escribe el nombre de una nueva para guardar.")
+                else:
+                    guardar_evaluacion(
+                        estudiante["id"],
+                        {
+                            "materia": materia_final,
+                            "tipo": tipo,
+                            "descripcion": descripcion.strip() or f"{tipo} de {materia_final}",
+                            "fecha_entrega": entrega.isoformat(),
+                            "porcentaje": porcentaje,
+                            "dificultad": int(dificultad),
+                            "horas_estimadas": horas_estimadas,
+                            "prioridad_materia": int(prioridad),
+                        },
+                    )
+                    st.session_state.pop("plan_reajustado", None)
+                    avisar("Evaluación guardada. Tu calendario ya la incluye.")
+                    st.rerun()
+
+        if evaluaciones:
+            with st.expander("Gestionar una evaluación (editar, calificar o eliminar)", expanded=True):
+                etiquetas_gestion = {
+                    f"#{e['id']} · {e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e
+                    for e in evaluaciones
+                }
+                seleccion_gestion = st.selectbox(
+                    "Elige la evaluación que quieres actualizar",
+                    list(etiquetas_gestion),
+                    key="perfil_gestion_eval",
+                )
+                ev_sel = etiquetas_gestion[seleccion_gestion]
+
+                t_nota, t_editar, t_borrar = st.tabs(["Calificación y estado", "Editar datos", "Eliminar"])
+
+                with t_nota:
+                    col_nota, col_estado = st.columns(2)
+                    with col_nota:
+                        nota_inicial = (
+                            float(ev_sel["calificacion"]) if ev_sel.get("calificacion") is not None else 15.0
+                        )
+                        nota = st.number_input(
+                            "Calificación obtenida (0 a 20)",
+                            min_value=0.0,
+                            max_value=20.0,
+                            value=nota_inicial,
+                            step=0.5,
+                            format="%.2f",
+                            key=f"nota_eval_{ev_sel['id']}",
+                        )
+                        if st.button(
+                            "Guardar nota y marcar completada",
+                            key=f"btn_nota_{ev_sel['id']}",
+                            type="primary",
+                            icon=":material/task_alt:",
+                            use_container_width=True,
+                        ):
+                            registrar_calificacion(
+                                ev_sel["id"], estudiante["id"], ev_sel["materia_id"], float(nota)
+                            )
+                            actualizar_estado_evaluacion(
+                                ev_sel["id"], estudiante["id"], ev_sel["materia_id"], 1
+                            )
+                            st.session_state.pop("plan_reajustado", None)
+                            avisar(f"Calificación de {ev_sel['materia']} ({nota:.2f}/20) registrada.")
+                            st.rerun()
+
+                    with col_estado:
+                        esta_completada = bool(ev_sel["completada"])
+                        texto_estado = (
+                            "Marcar como pendiente" if esta_completada else "Marcar como completada (sin nota)"
+                        )
+                        nuevo_estado = 0 if esta_completada else 1
+                        st.write("")
+                        st.write("")
+                        if st.button(
+                            texto_estado,
+                            key=f"btn_estado_{ev_sel['id']}",
+                            icon=":material/undo:" if esta_completada else ":material/check_circle:",
+                            use_container_width=True,
+                        ):
+                            actualizar_estado_evaluacion(
+                                ev_sel["id"], estudiante["id"], ev_sel["materia_id"], nuevo_estado
+                            )
+                            st.session_state.pop("plan_reajustado", None)
+                            avisar(
+                                f"{ev_sel['materia']} marcada como "
+                                f"{'pendiente' if nuevo_estado == 0 else 'completada'}."
+                            )
+                            st.rerun()
+
+                with t_editar:
+                    with st.form(f"form_editar_eval_{ev_sel['id']}", enter_to_submit=False):
+                        ed1, ed2 = st.columns(2)
+                        nueva_fecha = ed1.date_input(
+                            "Fecha de entrega",
+                            value=date.fromisoformat(ev_sel["fecha_entrega"]),
+                            key=f"ed_fecha_{ev_sel['id']}",
+                        )
+                        nuevo_pct = ed2.number_input(
+                            "Valor en la nota (%)",
+                            1.0,
+                            100.0,
+                            float(ev_sel["porcentaje"]),
+                            1.0,
+                            key=f"ed_pct_{ev_sel['id']}",
+                        )
+                        ed3, ed4 = st.columns(2)
+                        nuevas_h_est = ed3.number_input(
+                            "Horas estimadas",
+                            0.5,
+                            200.0,
+                            float(ev_sel["horas_estimadas"]),
+                            0.5,
+                            key=f"ed_horas_{ev_sel['id']}",
+                        )
+                        nueva_dif = ed4.number_input(
+                            "Dificultad (1 a 5)",
+                            1,
+                            5,
+                            int(ev_sel["dificultad"]),
+                            1,
+                            key=f"ed_dif_{ev_sel['id']}",
+                        )
+                        nueva_desc = st.text_input(
+                            "Descripción",
+                            value=str(ev_sel.get("descripcion") or ""),
+                            key=f"ed_desc_{ev_sel['id']}",
+                        )
+                        guardar_ed = st.form_submit_button(
+                            "Guardar cambios", type="primary", icon=":material/save:"
+                        )
+                    if guardar_ed:
+                        actualizar_evaluacion(
+                            ev_sel["id"],
+                            estudiante["id"],
+                            nueva_fecha.isoformat(),
+                            float(nuevo_pct),
+                            int(nueva_dif),
+                            float(nuevas_h_est),
+                            nueva_desc or f"{ev_sel['tipo']} de {ev_sel['materia']}",
+                        )
+                        st.session_state.pop("plan_reajustado", None)
+                        avisar(f"Cambios en {ev_sel['materia']} guardados. Tu calendario se actualizó.")
+                        st.rerun()
+
+                with t_borrar:
+                    st.caption(
+                        f"Esta acción eliminará permanentemente «{ev_sel['materia']} · {ev_sel['tipo']}» "
+                        "de tus evaluaciones."
+                    )
+                    confirmar_borrado = st.checkbox(
+                        "Confirmo que quiero eliminar esta evaluación",
+                        key=f"confirm_del_{ev_sel['id']}",
+                    )
+                    if st.button(
+                        "Eliminar evaluación",
+                        key=f"btn_del_{ev_sel['id']}",
+                        icon=":material/delete:",
+                        disabled=not confirmar_borrado,
+                    ):
+                        eliminar_evaluacion(ev_sel["id"], estudiante["id"], ev_sel["materia_id"])
+                        st.session_state.pop("plan_reajustado", None)
+                        avisar(f"Evaluación de {ev_sel['materia']} eliminada.")
+                        st.rerun()
+
+        with st.expander("Ajustar mi disponibilidad", expanded=False):
+            with st.form("form_disponibilidad", enter_to_submit=False):
+                col_h, col_f = st.columns(2)
+                nuevas_horas = col_h.number_input(
+                    "Horas disponibles por día",
+                    min_value=0.5,
+                    max_value=16.0,
+                    value=float(estudiante["horas_disponibles_dia"]),
+                    step=0.5,
+                    key="disp_horas",
+                )
+                indice_franja = (
+                    FRANJAS.index(estudiante["franja_preferida"])
+                    if estudiante["franja_preferida"] in FRANJAS
+                    else 0
+                )
+                nueva_franja = col_f.selectbox(
+                    "Franja horaria preferida",
+                    FRANJAS,
+                    index=indice_franja,
+                    key="disp_franja",
+                )
+                guardar_disp = st.form_submit_button(
+                    "Guardar disponibilidad", type="primary", icon=":material/schedule:"
+                )
+            if guardar_disp:
+                actualizar_disponibilidad_estudiante(
+                    estudiante["id"], float(nuevas_horas), nueva_franja
+                )
+                st.session_state["estudiante"]["horas_disponibles_dia"] = float(nuevas_horas)
+                st.session_state["estudiante"]["franja_preferida"] = nueva_franja
+                st.session_state.pop("cal_horas", None)
                 st.session_state.pop("plan_reajustado", None)
-                avisar("Evaluación guardada. Tu calendario ya la incluye.")
+                avisar("Disponibilidad actualizada. Tu calendario ya se adaptó a tu nuevo horario.")
                 st.rerun()
 
-    if evaluaciones:
-        with st.expander("Gestionar una evaluación (editar, calificar o eliminar)", expanded=False):
-            etiquetas_gestion = {
-                f"#{e['id']} · {e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e
-                for e in evaluaciones
-            }
-            seleccion_gestion = st.selectbox(
-                "Elige la evaluación que quieres actualizar",
-                list(etiquetas_gestion),
-                key="perfil_gestion_eval",
+    with tab_metodos:
+        if not evaluaciones:
+            st.info("Agrega tu primera evaluación para ver recomendaciones personalizadas de estudio.")
+        else:
+            st.caption(
+                "Kronova adapta la modalidad y técnica de estudio según el área de cada materia, "
+                "el tipo de evaluación y su dificultad."
             )
-            ev_sel = etiquetas_gestion[seleccion_gestion]
-
-            t_nota, t_editar, t_borrar = st.tabs(["Calificación y estado", "Editar datos", "Eliminar"])
-
-            with t_nota:
-                col_nota, col_estado = st.columns(2)
-                with col_nota:
-                    nota_inicial = (
-                        float(ev_sel["calificacion"]) if ev_sel.get("calificacion") is not None else 15.0
-                    )
-                    nota = st.number_input(
-                        "Calificación obtenida (0 a 20)",
-                        min_value=0.0,
-                        max_value=20.0,
-                        value=nota_inicial,
-                        step=0.5,
-                        format="%.2f",
-                        key=f"nota_eval_{ev_sel['id']}",
-                    )
-                    if st.button(
-                        "Guardar nota y marcar completada",
-                        key=f"btn_nota_{ev_sel['id']}",
-                        type="primary",
-                        icon=":material/task_alt:",
-                        use_container_width=True,
-                    ):
-                        registrar_calificacion(
-                            ev_sel["id"], estudiante["id"], ev_sel["materia_id"], float(nota)
-                        )
-                        actualizar_estado_evaluacion(
-                            ev_sel["id"], estudiante["id"], ev_sel["materia_id"], 1
-                        )
-                        st.session_state.pop("plan_reajustado", None)
-                        avisar(f"Calificación de {ev_sel['materia']} ({nota:.2f}/20) registrada.")
-                        st.rerun()
-
-                with col_estado:
-                    esta_completada = bool(ev_sel["completada"])
-                    texto_estado = (
-                        "Marcar como pendiente" if esta_completada else "Marcar como completada (sin nota)"
-                    )
-                    nuevo_estado = 0 if esta_completada else 1
-                    st.write("")
-                    st.write("")
-                    if st.button(
-                        texto_estado,
-                        key=f"btn_estado_{ev_sel['id']}",
-                        icon=":material/undo:" if esta_completada else ":material/check_circle:",
-                        use_container_width=True,
-                    ):
-                        actualizar_estado_evaluacion(
-                            ev_sel["id"], estudiante["id"], ev_sel["materia_id"], nuevo_estado
-                        )
-                        st.session_state.pop("plan_reajustado", None)
-                        avisar(
-                            f"{ev_sel['materia']} marcada como "
-                            f"{'pendiente' if nuevo_estado == 0 else 'completada'}."
-                        )
-                        st.rerun()
-
-            with t_editar:
-                with st.form(f"form_editar_eval_{ev_sel['id']}", enter_to_submit=False):
-                    ed1, ed2 = st.columns(2)
-                    nueva_fecha = ed1.date_input(
-                        "Fecha de entrega",
-                        value=date.fromisoformat(ev_sel["fecha_entrega"]),
-                        key=f"ed_fecha_{ev_sel['id']}",
-                    )
-                    nuevo_pct = ed2.number_input(
-                        "Valor en la nota (%)",
-                        1.0,
-                        100.0,
-                        float(ev_sel["porcentaje"]),
-                        1.0,
-                        key=f"ed_pct_{ev_sel['id']}",
-                    )
-                    ed3, ed4 = st.columns(2)
-                    nuevas_h_est = ed3.number_input(
-                        "Horas estimadas",
-                        0.5,
-                        200.0,
-                        float(ev_sel["horas_estimadas"]),
-                        0.5,
-                        key=f"ed_horas_{ev_sel['id']}",
-                    )
-                    nueva_dif = ed4.number_input(
-                        "Dificultad (1 a 5)",
-                        1,
-                        5,
-                        int(ev_sel["dificultad"]),
-                        1,
-                        key=f"ed_dif_{ev_sel['id']}",
-                    )
-                    nueva_desc = st.text_input(
-                        "Descripción",
-                        value=str(ev_sel.get("descripcion") or ""),
-                        key=f"ed_desc_{ev_sel['id']}",
-                    )
-                    guardar_ed = st.form_submit_button(
-                        "Guardar cambios", type="primary", icon=":material/save:"
-                    )
-                if guardar_ed:
-                    actualizar_evaluacion(
-                        ev_sel["id"],
-                        estudiante["id"],
-                        nueva_fecha.isoformat(),
-                        float(nuevo_pct),
-                        int(nueva_dif),
-                        float(nuevas_h_est),
-                        nueva_desc or f"{ev_sel['tipo']} de {ev_sel['materia']}",
-                    )
-                    st.session_state.pop("plan_reajustado", None)
-                    avisar(f"Cambios en {ev_sel['materia']} guardados. Tu calendario se actualizó.")
-                    st.rerun()
-
-            with t_borrar:
-                st.caption(
-                    f"Esta acción eliminará permanentemente «{ev_sel['materia']} · {ev_sel['tipo']}» "
-                    "de tus evaluaciones."
-                )
-                confirmar_borrado = st.checkbox(
-                    "Confirmo que quiero eliminar esta evaluación",
-                    key=f"confirm_del_{ev_sel['id']}",
-                )
-                if st.button(
-                    "Eliminar evaluación",
-                    key=f"btn_del_{ev_sel['id']}",
-                    icon=":material/delete:",
-                    disabled=not confirmar_borrado,
-                ):
-                    eliminar_evaluacion(ev_sel["id"], estudiante["id"], ev_sel["materia_id"])
-                    st.session_state.pop("plan_reajustado", None)
-                    avisar(f"Evaluación de {ev_sel['materia']} eliminada.")
-                    st.rerun()
-
-    if evaluaciones:
-        st.subheader("Cómo estudiar cada evaluación")
-        opciones = {
-            f"{e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e for e in evaluaciones
-        }
-        elegida = opciones[st.selectbox("Evaluación", list(opciones), key="perfil_metodo")]
-        tarjeta_metodo(recomendar_metodo(elegida["materia"], elegida["dificultad"], elegida["tipo"]))
+            opciones = {
+                f"{e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e for e in evaluaciones
+            }
+            elegida = opciones[st.selectbox("Evaluación", list(opciones), key="perfil_metodo")]
+            tarjeta_metodo(recomendar_metodo(elegida["materia"], elegida["dificultad"], elegida["tipo"]))
 
 
 # --------------------------------------------------------------------------- calendario y reajuste
@@ -1495,7 +1529,10 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
             )
             try:
                 fig_ha = analytics.graficar_horas_y_asistencia(
-                    df, guardar=False, horas_usuario=float(estudiante["horas_disponibles_dia"])
+                    df,
+                    guardar=False,
+                    horas_usuario=float(estudiante["horas_disponibles_dia"]),
+                    oscuro=(theme.tema_actual() == "oscuro"),
                 )
                 st.pyplot(fig_ha)
                 plt.close(fig_ha)
@@ -1535,7 +1572,9 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 mejor = por_franja.idxmax()
                 st.metric("Tu franja de mayor eficiencia", mejor, help=f"{por_franja.max():.1f} de 5 en promedio")
             try:
-                figura = analytics.graficar_eficiencia_horaria(sesiones, guardar=False)
+                figura = analytics.graficar_eficiencia_horaria(
+                    sesiones, guardar=False, oscuro=(theme.tema_actual() == "oscuro")
+                )
                 st.pyplot(figura)
                 plt.close(figura)
             except Exception as exc:  # noqa: BLE001

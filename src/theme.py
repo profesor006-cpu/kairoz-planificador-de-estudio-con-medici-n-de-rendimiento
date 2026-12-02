@@ -266,11 +266,17 @@ body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$text
 .stApp [data-testid="stAlert"] * { color:$texto !important; }
 
 /* Tablas (HTML, para que respeten el tema) */
-.stApp [data-testid="stTable"] table { width:100%; border-collapse:collapse; color:$texto; }
-.stApp [data-testid="stTable"] th { background:$superficie; color:$titulo; font-weight:500;
-  text-align:left; border-bottom:1px solid $borde; }
-.stApp [data-testid="stTable"] td { border-bottom:1px solid $borde; }
-.stApp [data-testid="stTable"] tbody tr { transition:background-color 150ms var(--ease-out); }
+.stApp [data-testid="stTable"] table, .kronova-tabla { width:100%; border-collapse:collapse; color:$texto; font-size:0.93rem; }
+.stApp [data-testid="stTable"] th, .kronova-tabla th { background:$superficie; color:$titulo; font-weight:500;
+  text-align:left; border-bottom:1px solid $borde; padding:0.65rem 0.75rem; white-space:nowrap; }
+.stApp [data-testid="stTable"] td, .kronova-tabla td { border-bottom:1px solid $borde; padding:0.65rem 0.75rem; font-variant-numeric:tabular-nums; }
+.stApp [data-testid="stTable"] tbody tr, .kronova-tabla tbody tr { transition:background-color 150ms var(--ease-out); }
+.kronova-tabla-wrap { width:100%; overflow-x:auto; border:1px solid $borde; border-radius:12px; background:$tarjeta_fondo;
+  box-shadow:inset 0 1px 0 $brillo_superior, 0 1px 2px $sombra_contacto; margin-bottom:1rem; }
+.kronova-pill { display:inline-block; padding:0.2rem 0.65rem; border-radius:999px; font-size:0.8rem; font-weight:500; white-space:nowrap; }
+.kronova-pill-pendiente { background:$hover_suave; color:$titulo; border:1px solid $borde; }
+.kronova-pill-completada { background:$boton; color:$boton_texto; border:1px solid $boton; }
+.kronova-pill-vencida { background:transparent; color:$suave; border:1px dashed $suave; }
 
 /* Hovers protegidos contra "hover pegado" en dispositivos táctiles */
 @media (hover: hover) and (pointer: fine) {
@@ -308,7 +314,7 @@ body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$text
   .stApp button[data-baseweb="tab"]:hover {
     background-color:$hover_suave;
   }
-  .stApp [data-testid="stTable"] tbody tr:hover {
+  .stApp [data-testid="stTable"] tbody tr:hover, .kronova-tabla tbody tr:hover {
     background-color:$hover_suave;
   }
 }
