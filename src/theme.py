@@ -53,7 +53,7 @@ TEMAS: dict[str, dict[str, str]] = {
         "tarjeta_fondo": TEXTO,
         "texto": ESCARCHA,
         "titulo": ESCARCHA,
-        "suave": NIEBLA,
+        "suave": "#C7CBE8",
         "borde": PIZARRA,
         "boton": GLACIAR,
         "boton_texto": TEXTO,
@@ -107,7 +107,9 @@ html, body { overscroll-behavior:none; }
 .stApp [data-testid="stWidgetLabel"] p, .stApp [data-testid="stMetricLabel"] p,
 .stApp [data-testid="stMetricValue"] { color:$texto; }
 .stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p,
-.stApp small { color:$suave; }
+.stApp small { color:$suave !important; opacity:1 !important; }
+.stApp [data-testid="stTooltipIcon"] svg { stroke:$suave !important; color:$suave !important; }
+.stApp [data-testid="stCheckbox"] label, .stApp [data-testid="stCheckbox"] p { color:$texto !important; }
 .stApp a, .stApp a:visited { color:$enlace !important; text-decoration:underline; text-underline-offset:2px; }
 .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp [data-testid="stMetricValue"] {
   font-family:'Bricolage Grotesque',sans-serif !important; color:$titulo !important; font-weight:600; }
@@ -172,12 +174,15 @@ html, body { overscroll-behavior:none; }
 [data-testid="stSidebar"] button[data-testid^="stBaseButton-primary"] {
   justify-content:flex-start; }
 
-/* Entradas y foco claro */
+/* Entradas, selectores, datepickers y popovers (alto contraste en modo claro y oscuro) */
 .stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp [data-baseweb="textarea"],
-.stApp [data-baseweb="select"] > div, .stApp [data-testid="stNumberInputContainer"] {
+.stApp [data-baseweb="select"] > div, .stApp [data-testid="stNumberInputContainer"],
+.stApp [data-testid="stDateInput"] [data-baseweb="input"],
+.stApp [data-testid="stDateInput"] [data-baseweb="input"] > div {
   background-color:$superficie !important;
   border-color:$borde !important;
   border-radius:10px;
+  color:$texto !important;
   transition:border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
 }
 .stApp [data-baseweb="input"]:focus-within, .stApp [data-baseweb="base-input"]:focus-within,
@@ -186,10 +191,21 @@ html, body { overscroll-behavior:none; }
   border-color:$acento !important;
   box-shadow:0 0 0 3px $foco_anillo !important;
 }
-.stApp input, .stApp textarea, .stApp [data-testid="stNumberInput"] input {
+.stApp input, .stApp textarea, .stApp [data-testid="stNumberInput"] input,
+.stApp [data-testid="stDateInput"] input {
   background-color:$superficie !important;
   color:$texto !important;
-  -webkit-text-fill-color:$texto;
+  -webkit-text-fill-color:$texto !important;
+  caret-color:$acento !important;
+}
+.stApp input::placeholder, .stApp textarea::placeholder {
+  color:$suave !important;
+  -webkit-text-fill-color:$suave !important;
+  opacity:0.85 !important;
+}
+.stApp [data-testid="stDateInput"] svg, .stApp [data-baseweb="select"] svg {
+  fill:$texto !important;
+  color:$texto !important;
 }
 .stApp [data-testid="stNumberInputStepDown"], .stApp [data-testid="stNumberInputStepUp"] {
   background-color:$superficie !important;
@@ -199,19 +215,67 @@ html, body { overscroll-behavior:none; }
 .stApp [data-testid="stNumberInputStepDown"] svg, .stApp [data-testid="stNumberInputStepUp"] svg {
   fill:$texto !important;
 }
-.stApp [data-baseweb="select"] * { color:$texto; }
-body [data-baseweb="popover"] [data-baseweb="menu"], body [data-baseweb="popover"] ul,
-body [data-baseweb="calendar"] { background:$superficie !important; }
-body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$texto !important; }
+.stApp [data-baseweb="select"] * { color:$texto !important; }
 
-/* Barras de progreso (alto contraste en modo claro y oscuro) */
-.stApp [data-testid="stProgress"] [role="progressbar"] > div {
-  background-color:$progreso_pista !important;
-  border-radius:999px;
+/* Popovers nativos (dropdowns y calendario de date_input) */
+body [data-baseweb="popover"],
+body [data-baseweb="popover"] > div,
+body [data-baseweb="popover"] [data-baseweb="menu"],
+body [data-baseweb="popover"] ul,
+body [data-baseweb="popover"] [data-baseweb="calendar"],
+body [data-baseweb="popover"] [data-baseweb="calendar"] > div,
+body [data-baseweb="popover"] [data-baseweb="calendar"] header,
+body [data-baseweb="popover"] [data-baseweb="calendar"] [role="grid"],
+body [data-baseweb="popover"] [data-baseweb="calendar"] [role="row"],
+body [data-baseweb="popover"] [data-baseweb="calendar"] [role="gridcell"],
+body [data-baseweb="popover"] [data-baseweb="calendar"] button {
+  background-color:$superficie !important;
+  color:$texto !important;
 }
-.stApp [data-testid="stProgress"] [role="progressbar"] > div > div {
+body [data-baseweb="popover"] > div {
+  border:1px solid $borde !important;
+  border-radius:12px !important;
+}
+body [data-baseweb="popover"] li,
+body [data-baseweb="popover"] [data-baseweb="calendar"] * {
+  color:$texto !important;
+}
+body [data-baseweb="popover"] svg { fill:$texto !important; color:$texto !important; }
+body [data-baseweb="popover"] [aria-selected="true"],
+body [data-baseweb="popover"] [aria-selected="true"]::after {
+  background-color:$boton !important;
+  color:$boton_texto !important;
+  border-radius:8px !important;
+}
+body [data-baseweb="popover"] [aria-disabled="true"] {
+  color:$suave !important;
+  opacity:0.45 !important;
+}
+body [data-baseweb="popover"] li:hover {
+  background-color:$hover_suave !important;
+}
+
+/* Barras de progreso y sliders (alto contraste en modo claro y oscuro) */
+.stApp [data-testid="stProgress"] [data-baseweb="progress-bar"] > div,
+.stApp [data-testid="stProgress"] [data-baseweb="progress-bar"] > div > div {
+  background-color:$progreso_pista !important;
+  border-radius:999px !important;
+}
+.stApp [data-testid="stProgress"] [data-baseweb="progress-bar"] > div > div > div {
   background-color:$progreso_relleno !important;
-  border-radius:999px;
+  border-radius:999px !important;
+}
+.stApp [data-testid="stSlider"] [data-testid="stSliderTickBarMin"],
+.stApp [data-testid="stSlider"] [data-testid="stSliderTickBarMax"],
+.stApp [data-testid="stSlider"] [data-testid="stSliderThumbValue"] {
+  color:$texto !important;
+}
+.stApp [data-testid="stSlider"] [data-baseweb="slider"] > div > div {
+  background-color:$progreso_pista !important;
+}
+.stApp [data-testid="stSlider"] [role="slider"] {
+  background-color:$progreso_relleno !important;
+  border-color:$progreso_relleno !important;
 }
 
 /* Pestañas, expanders, contenedores y métricas con profundidad */
