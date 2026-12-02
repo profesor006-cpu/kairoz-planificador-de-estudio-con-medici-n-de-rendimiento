@@ -36,6 +36,9 @@ TEMAS: dict[str, dict[str, str]] = {
         "boton": INDIGO,
         "boton_texto": ESCARCHA,
         "acento": GLACIAR,
+        "progreso_relleno": INDIGO,
+        "progreso_pista": SUPERFICIE_CLARA,
+        "enlace": PIZARRA,
         "sombra_contacto": "rgba(37, 40, 95, 0.08)",
         "sombra_difusa": "rgba(37, 40, 95, 0.10)",
         "sombra_hover": "rgba(37, 40, 95, 0.16)",
@@ -55,6 +58,9 @@ TEMAS: dict[str, dict[str, str]] = {
         "boton": GLACIAR,
         "boton_texto": TEXTO,
         "acento": GLACIAR,
+        "progreso_relleno": GLACIAR,
+        "progreso_pista": PIZARRA,
+        "enlace": GLACIAR,
         "sombra_contacto": "rgba(10, 12, 34, 0.34)",
         "sombra_difusa": "rgba(10, 12, 34, 0.42)",
         "sombra_hover": "rgba(10, 12, 34, 0.56)",
@@ -102,6 +108,7 @@ html, body { overscroll-behavior:none; }
 .stApp [data-testid="stMetricValue"] { color:$texto; }
 .stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p,
 .stApp small { color:$suave; }
+.stApp a, .stApp a:visited { color:$enlace !important; text-decoration:underline; text-underline-offset:2px; }
 .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp [data-testid="stMetricValue"] {
   font-family:'Bricolage Grotesque',sans-serif !important; color:$titulo !important; font-weight:600; }
 .stApp h1, .stApp h2, .stApp h3 { text-wrap:balance; }
@@ -167,22 +174,45 @@ html, body { overscroll-behavior:none; }
 
 /* Entradas y foco claro */
 .stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp [data-baseweb="textarea"],
-.stApp [data-baseweb="select"] > div {
+.stApp [data-baseweb="select"] > div, .stApp [data-testid="stNumberInputContainer"] {
   background-color:$superficie !important;
   border-color:$borde !important;
   border-radius:10px;
   transition:border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
 }
 .stApp [data-baseweb="input"]:focus-within, .stApp [data-baseweb="base-input"]:focus-within,
-.stApp [data-baseweb="textarea"]:focus-within, .stApp [data-baseweb="select"] > div:focus-within {
+.stApp [data-baseweb="textarea"]:focus-within, .stApp [data-baseweb="select"] > div:focus-within,
+.stApp [data-testid="stNumberInputContainer"]:focus-within {
   border-color:$acento !important;
   box-shadow:0 0 0 3px $foco_anillo !important;
 }
-.stApp input, .stApp textarea { color:$texto !important; -webkit-text-fill-color:$texto; }
+.stApp input, .stApp textarea, .stApp [data-testid="stNumberInput"] input {
+  background-color:$superficie !important;
+  color:$texto !important;
+  -webkit-text-fill-color:$texto;
+}
+.stApp [data-testid="stNumberInputStepDown"], .stApp [data-testid="stNumberInputStepUp"] {
+  background-color:$superficie !important;
+  color:$texto !important;
+  border-color:$borde !important;
+}
+.stApp [data-testid="stNumberInputStepDown"] svg, .stApp [data-testid="stNumberInputStepUp"] svg {
+  fill:$texto !important;
+}
 .stApp [data-baseweb="select"] * { color:$texto; }
 body [data-baseweb="popover"] [data-baseweb="menu"], body [data-baseweb="popover"] ul,
 body [data-baseweb="calendar"] { background:$superficie !important; }
 body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$texto !important; }
+
+/* Barras de progreso (alto contraste en modo claro y oscuro) */
+.stApp [data-testid="stProgress"] [role="progressbar"] > div {
+  background-color:$progreso_pista !important;
+  border-radius:999px;
+}
+.stApp [data-testid="stProgress"] [role="progressbar"] > div > div {
+  background-color:$progreso_relleno !important;
+  border-radius:999px;
+}
 
 /* Pestañas, expanders, contenedores y métricas con profundidad */
 .stApp button[data-baseweb="tab"] {
@@ -190,6 +220,11 @@ body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$text
   border-radius:8px 8px 0 0;
   transition:background-color 150ms var(--ease-out), color 150ms var(--ease-out);
 }
+.stApp [data-testid="stTabs"] button[aria-label] {
+  background-color:$fondo !important;
+  color:$texto !important;
+}
+.stApp [data-testid="stTabs"] button[aria-label] svg { fill:$texto !important; }
 .stApp [data-baseweb="tab-highlight"] { background-color:$acento !important; }
 .stApp [data-baseweb="tab-border"] { background-color:$borde !important; }
 
@@ -219,12 +254,12 @@ body [data-baseweb="popover"] li, body [data-baseweb="calendar"] * { color:$text
   transition:transform 210ms var(--ease-out), box-shadow 210ms var(--ease-out), border-color 160ms var(--ease-out);
 }
 
-/* Avisos: una sola familia de color (la marca no usa tonos cálidos) */
+/* Avisos: una sola familia de color (borde limpio uniforme, sin barra lateral gruesa) */
 .stApp [data-testid="stAlert"] {
-  background:$superficie;
+  background:$tarjeta_fondo;
   border:1px solid $borde;
-  border-left:4px solid $acento;
-  border-radius:10px;
+  border-radius:12px;
+  box-shadow:inset 0 1px 0 $brillo_superior, 0 1px 2px $sombra_contacto;
   animation:kronova-asentar 180ms var(--ease-out) both;
 }
 .stApp [data-testid="stAlertContainer"] { background:transparent !important; border:none !important; }

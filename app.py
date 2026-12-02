@@ -366,11 +366,18 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
         h_disp = float(diag_carga["horas_disponibles"])
         indice_carga = (h_pend / h_disp * 100.0) if h_disp > 0 else 100.0
 
-        if indice_carga > 100.0 or diag_carga["requiere_modo_rescate"]:
+        if indice_carga > 100.0:
             nivel_carga = "Alerta de saturación"
             mensaje_carga = (
                 f"Necesitas {h_pend:g} h y dispones de {h_disp:g} h en tu ventana actual "
                 f"({indice_carga:.0f} % de capacidad). Te conviene activar el Modo Rescate."
+            )
+            saturado = True
+        elif diag_carga["requiere_modo_rescate"]:
+            nivel_carga = "Entregas muy juntas"
+            mensaje_carga = (
+                f"{diag_carga['alerta']} (Carga global: {indice_carga:.0f} %, "
+                f"{h_pend:g} h necesarias de {h_disp:g} h disponibles)."
             )
             saturado = True
         elif indice_carga >= 70.0:
@@ -938,7 +945,7 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
         mostrar_plan(calendario)
         col_ics, col_csv, col_rep = st.columns(3)
         col_ics.download_button(
-            "Llevar a mi calendario (.ics)",
+            "Calendario (.ics)",
             data=generar_calendario_ics(
                 calendario, estudiante["franja_preferida"], estudiante["nombre"]
             ),
@@ -948,7 +955,7 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
             use_container_width=True,
         )
         col_csv.download_button(
-            "Descargar horario (.csv)",
+            "Horario (.csv)",
             data=generar_calendario_csv(calendario),
             file_name="kronova_calendario.csv",
             mime="text/csv",
@@ -956,7 +963,7 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
             use_container_width=True,
         )
         col_rep.download_button(
-            "Reporte semanal (.html / PDF)",
+            "Reporte (.html / PDF)",
             data=generar_reporte_semanal_html(estudiante, evaluaciones, calendario, resultado),
             file_name="kronova_reporte_semanal.html",
             mime="text/html",
@@ -1199,9 +1206,10 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
             sim = analytics.simular_escenario_academico(
                 df, sim_horas, float(sim_asist), sim_sueno, sim_metodo
             )
-            k1, k2, k3, k4 = st.columns(4)
+            k1, k2 = st.columns(2)
             k1.metric("Nota esperada", f"{sim['nota_esperada']:.1f} / 100")
             k2.metric("Rango real (P25–P75)", f"{sim['p25']:.1f} – {sim['p75']:.1f}")
+            k3, k4 = st.columns(2)
             k3.metric("Vs. promedio global", f"{sim['delta_global']:+.1f} pts")
             k4.metric("Vs. autoestudio", f"{sim['delta_vs_autoestudio']:+.1f} pts")
             st.caption(
