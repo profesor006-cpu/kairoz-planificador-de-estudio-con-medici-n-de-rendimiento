@@ -215,7 +215,9 @@ def graficar_rendimiento_por_curso(
 
 
 def graficar_horas_y_asistencia(
-    df: pd.DataFrame, guardar: bool = True
+    df: pd.DataFrame,
+    guardar: bool = True,
+    horas_usuario: float | None = None,
 ) -> matplotlib.figure.Figure:
     """Genera gráfico de relación entre horas de estudio, asistencia y nota (outputs/02_horas_asistencia.png)."""
     aplicar_estilo_kronova()
@@ -246,10 +248,35 @@ def graficar_horas_y_asistencia(
         markersize=5.5,
         label=f"Tendencia promedio (r = {corr_h:.2f})",
     )
+    if horas_usuario is not None:
+        x_max = float(df["study_hours"].max())
+        x_pos = min(max(float(horas_usuario), 0.0), x_max)
+        ax1.axvline(
+            x_pos,
+            color=AZUL_GLACIAR,
+            linestyle="--",
+            linewidth=2.2,
+            zorder=4,
+            label=f"Tú estás aquí ({horas_usuario:g} h/día)",
+        )
+        alineacion = "right" if x_pos > x_max * 0.65 else "left"
+        desplazamiento = -0.15 if alineacion == "right" else 0.15
+        ax1.text(
+            x_pos + desplazamiento,
+            96,
+            f"Tú estás aquí ({horas_usuario:g} h)",
+            color=INDIGO,
+            fontsize=8.5,
+            fontweight="bold",
+            ha=alineacion,
+            va="top",
+            bbox=dict(boxstyle="round,pad=0.3", facecolor=BLANCO_ESCARCHA, edgecolor=AZUL_GLACIAR, lw=1.2),
+            zorder=5,
+        )
     ax1.set_title("Horas de estudio frente a la nota", loc="left", pad=10)
     ax1.set_xlabel("Horas de estudio diarias")
     ax1.set_ylabel("Nota del examen (0–100)")
-    ax1.legend(frameon=False, loc="upper left")
+    ax1.legend(frameon=False, loc="lower right")
     _limpiar_ejes(ax1, grid_axis="y")
 
     # Panel 2: Asistencia vs Nota

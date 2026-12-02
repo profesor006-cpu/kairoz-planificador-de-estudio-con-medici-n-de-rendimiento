@@ -64,6 +64,15 @@ MODALIDADES = {
     "group study": "Estudio en grupo",
     "mixed": "Mixto",
 }
+CURSOS_LEGIBLES = {
+    "ba": "Artes y Humanidades (BA)",
+    "b.sc": "Ciencias (B.Sc)",
+    "b.tech": "Ingeniería y Tecnología (B.Tech)",
+    "bba": "Administración (BBA)",
+    "bca": "Computación (BCA)",
+    "b.com": "Comercio (B.Com)",
+    "diploma": "Diplomado",
+}
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 DIAS_VISIBLES = 7  # días del calendario que se muestran abiertos; el resto va en un expander
@@ -289,7 +298,9 @@ def pantalla_ingreso() -> None:
                 if estudiante:
                     st.session_state["estudiante"] = estudiante
                     st.session_state["seccion"] = "perfil"
-                    avisar("Tu cuenta está lista. Agrega tu primera evaluación para armar el calendario.")
+                    st.session_state["mostrar_tutorial"] = True
+                    st.session_state["tutorial_cerrado"] = False
+                    avisar("Tu cuenta está lista. Revisa la guía rápida y agrega tu primera evaluación.")
                     st.rerun()
                 st.info(error)
 
@@ -323,10 +334,17 @@ def barra_lateral(estudiante: dict[str, Any]) -> None:
                 args=(clave,),
             )
         st.divider()
+        if st.button("Guía rápida", key="abrir_tutorial", icon=":material/help:", use_container_width=True):
+            st.session_state["mostrar_tutorial"] = True
+            st.session_state["tutorial_cerrado"] = False
+            st.session_state["seccion"] = "perfil"
+            st.rerun()
         theme.boton_tema("tema_lateral")
         if st.button("Cerrar sesión", key="cerrar_sesion", icon=":material/logout:", use_container_width=True):
             for clave in auth.CLAVES_SESION:
                 st.session_state.pop(clave, None)
+            st.session_state.pop("mostrar_tutorial", None)
+            st.session_state.pop("tutorial_cerrado", None)
             st.rerun()
 
 
@@ -349,6 +367,36 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
     evaluaciones = obtener_evaluaciones(estudiante["id"])
     hoy = date.today().isoformat()
     pendientes = [e for e in evaluaciones if not e["completada"] and e["fecha_entrega"] > hoy]
+
+    debe_mostrar_tutorial = st.session_state.get("mostrar_tutorial", False) or (
+        not evaluaciones and not st.session_state.get("tutorial_cerrado", False)
+    )
+    if debe_mostrar_tutorial:
+        with st.container(border=True):
+            st.subheader("Bienvenido a Kronova · Guía rápida en 4 pasos")
+            st.caption(
+                "Tu espacio para planificar con datos reales, sin estrés ni calendarios que se rompen."
+            )
+            p1, p2 = st.columns(2)
+            with p1:
+                st.markdown("**1. Registra tus evaluaciones**")
+                st.caption("Agrega exámenes, proyectos o talleres con fecha, peso (%) y dificultad aquí abajo.")
+                st.markdown("**3. Reajusta o activa Modo Rescate**")
+                st.caption("Si un día no puedes estudiar, recalculamos tu plan; si falta tiempo, priorizamos tus notas.")
+            with p2:
+                st.markdown("**2. Genera y exporta tu calendario**")
+                st.caption("En Calendario verás bloques diarios priorizados listos para llevar a Google/Apple Calendar.")
+                st.markdown("**4. Mide tu eficiencia real**")
+                st.caption("Registra sesiones y notas para descubrir tu mejor franja horaria y simular escenarios.")
+            if st.button(
+                "Entendido, empezar",
+                key="cerrar_tutorial",
+                type="primary",
+                icon=":material/check:",
+            ):
+                st.session_state["mostrar_tutorial"] = False
+                st.session_state["tutorial_cerrado"] = True
+                st.rerun()
 
     c1, c2, c3 = st.columns(3)
     c1.metric("Horas por día", f"{estudiante['horas_disponibles_dia']:g} h")
@@ -1228,34 +1276,74 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 st.info("No pudimos calcular el resumen por ahora.")
                 st.caption(f"Detalle técnico: {exc}")
             if r:
+                metodo_top = str(r.get("mejor_metodo", "—"))
+                curso_dif = str(r.get("curso_mas_dificil", "—"))
                 c1, c2, c3 = st.columns(3)
                 c1.metric("Registros analizados", f"{r.get('total_registros', len(df)):,}".replace(",", "."))
-                c2.metric("Nota promedio", f"{r.get('nota_promedio', 0):.1f}")
-                c3.metric("Método con mejor nota", str(r.get("mejor_metodo", "—")))
+                c2.metric("Nota promedio", f"{r.get('nota_promedio', 0):.1f} / 100")
+                c3.metric("Método con mejor nota", MODALIDADES.get(metodo_top, metodo_top))
                 c4, c5, c6 = st.columns(3)
-                c4.metric("Curso más difícil", str(r.get("curso_mas_dificil", "—")))
-                c5.metric("Horas de estudio y nota", f"{r.get('corr_horas_nota', 0):.2f}", help="Correlación")
-                c6.metric("Asistencia y nota", f"{r.get('corr_asistencia_nota', 0):.2f}", help="Correlación")
-            st.subheader("Estadísticas descriptivas")
-            numericas = [c for c in ("age", "study_hours", "class_attendance", "sleep_hours", "exam_score") if c in df]
-            st.table(df[numericas].describe().T.round(2))
+                c4.metric(
+                    "Carrera con menor promedio",
+                    CURSOS_LEGIBLES.get(curso_dif.lower(), curso_dif),
+                )
+                c5.metric("Horas de estudio y nota", f"{r.get('corr_horas_nota', 0):.2f}", help="Correlación (0 a 1)")
+                c6.metric("Asistencia y nota", f"{r.get('corr_asistencia_nota', 0):.2f}", help="Correlación (0 a 1)")
+            st.subheader("Resumen de variables analizadas")
+            st.caption("Valores reales observados en los 20.000 estudiantes del estudio.")
+            etiquetas_vars = [
+                ("age", "Edad (años)", "{:.1f}"),
+                ("study_hours", "Horas de estudio al día", "{:.2f} h"),
+                ("class_attendance", "Asistencia a clases", "{:.1f} %"),
+                ("sleep_hours", "Horas de sueño por noche", "{:.1f} h"),
+                ("exam_score", "Nota del examen (0–100)", "{:.1f}"),
+            ]
+            filas_desc = []
+            for col_name, nombre_legible, fmt in etiquetas_vars:
+                if col_name in df.columns:
+                    s = df[col_name]
+                    filas_desc.append(
+                        {
+                            "Variable": nombre_legible,
+                            "Promedio": fmt.format(float(s.mean())),
+                            "Desviación": fmt.format(float(s.std())),
+                            "Mínimo": fmt.format(float(s.min())),
+                            "Mediana (50 %)": fmt.format(float(s.median())),
+                            "Máximo": fmt.format(float(s.max())),
+                        }
+                    )
+            if filas_desc:
+                st.table(pd.DataFrame(filas_desc).set_index("Variable"))
 
     with tabs[2]:
         if df is None:
             st.info(sin_datos)
         else:
-            st.caption("Promedio de nota por curso.")
+            st.caption("Promedio de nota por carrera o programa.")
             mostrar_figura("graficar_rendimiento_por_curso")
             with st.expander("Ver tabla de promedios"):
                 por_curso = df.groupby("course")["exam_score"].agg(["mean", "count"]).round(2)
+                por_curso.index = [CURSOS_LEGIBLES.get(str(c).lower(), str(c)) for c in por_curso.index]
+                por_curso.index.name = "Carrera"
                 st.table(por_curso.rename(columns={"mean": "Nota promedio", "count": "Estudiantes"}).sort_values("Nota promedio", ascending=False))
 
     with tabs[3]:
         if df is None:
             st.info(sin_datos)
         else:
-            st.caption("Relación de las horas de estudio y la asistencia con la nota del examen.")
-            mostrar_figura("graficar_horas_y_asistencia")
+            st.caption(
+                f"Relación de las horas de estudio y la asistencia con la nota. "
+                f"La línea punteada marca tu ritmo actual ({estudiante['horas_disponibles_dia']:g} h/día)."
+            )
+            try:
+                fig_ha = analytics.graficar_horas_y_asistencia(
+                    df, guardar=False, horas_usuario=float(estudiante["horas_disponibles_dia"])
+                )
+                st.pyplot(fig_ha)
+                plt.close(fig_ha)
+            except Exception as exc:  # noqa: BLE001
+                st.info("Este gráfico no está disponible por ahora.")
+                st.caption(f"Detalle técnico: {exc}")
             corr = df[["study_hours", "class_attendance", "exam_score"]].corr().round(2)
             c1, c2 = st.columns(2)
             c1.metric("Horas de estudio y nota", f"{corr.loc['study_hours', 'exam_score']:.2f}", help="Correlación")
