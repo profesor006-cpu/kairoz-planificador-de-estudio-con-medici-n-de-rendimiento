@@ -8,7 +8,9 @@ Documentación técnica de funciones y referencias de uso añadida.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import csv
+import io
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -18,6 +20,7 @@ import streamlit as st
 from src import analytics, auth, theme
 from src.data_loader import cargar_datos
 from src.database import (
+    actualizar_disponibilidad_estudiante,
     actualizar_estado_evaluacion,
     actualizar_horas_completadas,
     cargar_datos_demo,
@@ -350,6 +353,42 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
     c2.metric("Franja preferida", estudiante["franja_preferida"])
     c3.metric("Evaluaciones pendientes", len(pendientes))
 
+    with st.expander("Ajustar mi disponibilidad", expanded=False):
+        with st.form("form_disponibilidad"):
+            col_h, col_f = st.columns(2)
+            nuevas_horas = col_h.number_input(
+                "Horas disponibles por día",
+                min_value=0.5,
+                max_value=16.0,
+                value=float(estudiante["horas_disponibles_dia"]),
+                step=0.5,
+                key="disp_horas",
+            )
+            indice_franja = (
+                FRANJAS.index(estudiante["franja_preferida"])
+                if estudiante["franja_preferida"] in FRANJAS
+                else 0
+            )
+            nueva_franja = col_f.selectbox(
+                "Franja horaria preferida",
+                FRANJAS,
+                index=indice_franja,
+                key="disp_franja",
+            )
+            guardar_disp = st.form_submit_button(
+                "Guardar disponibilidad", type="primary", icon=":material/schedule:"
+            )
+        if guardar_disp:
+            actualizar_disponibilidad_estudiante(
+                estudiante["id"], float(nuevas_horas), nueva_franja
+            )
+            st.session_state["estudiante"]["horas_disponibles_dia"] = float(nuevas_horas)
+            st.session_state["estudiante"]["franja_preferida"] = nueva_franja
+            st.session_state.pop("cal_horas", None)
+            st.session_state.pop("plan_reajustado", None)
+            avisar("Disponibilidad actualizada. Tu calendario ya se adaptó a tu nuevo horario.")
+            st.rerun()
+
     st.subheader("Tus evaluaciones")
     if not evaluaciones:
         st.info("Aún no tienes evaluaciones. Agrega la primera para armar tu calendario.")
@@ -376,6 +415,19 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
             }
         ).set_index("Materia")
         st.table(tabla)
+
+        with st.container(border=True):
+            st.markdown("**Progreso visual por evaluación**")
+            for ev in evaluaciones:
+                estimadas = max(float(ev["horas_estimadas"]), 0.01)
+                completadas = max(float(ev["horas_completadas"]), 0.0)
+                ratio = 1.0 if ev["completada"] else min(1.0, completadas / estimadas)
+                pct = int(round(ratio * 100))
+                st.caption(
+                    f"{ev['materia']} · {ev['tipo']} — "
+                    f"{completadas:g} / {ev['horas_estimadas']:g} h ({pct} %)"
+                )
+                st.progress(ratio)
 
         calificadas = [e for e in evaluaciones if e.get("calificacion") is not None]
         if calificadas:
@@ -534,6 +586,97 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
 
 
 # --------------------------------------------------------------------------- calendario y reajuste
+HORA_INICIO_FRANJA = {"Mañana": 8, "Tarde": 14, "Noche": 19}
+
+
+def _escapar_ics(texto: str) -> str:
+    """Escapa caracteres especiales según RFC 5545 para archivos .ics."""
+    return (
+        texto.replace("\\", "\\\\")
+        .replace(";", r"\;")
+        .replace(",", r"\,")
+        .replace("\n", r"\n")
+    )
+
+
+def generar_calendario_ics(
+    calendario: list[dict[str, Any]],
+    franja_preferida: str,
+    nombre_estudiante: str,
+) -> str:
+    """Convierte los bloques del calendario de Kronova en un archivo .ics importable."""
+    hora_base = HORA_INICIO_FRANJA.get(franja_preferida, 8)
+    ahora_utc = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    lineas = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Kronova//Planificador de Estudio//ES",
+        "CALSCALE:GREGORIAN",
+        f"X-WR-CALNAME:Kronova - {_escapar_ics(nombre_estudiante)}",
+    ]
+
+    cursor_por_dia: dict[str, datetime] = {}
+    for idx, bloque in enumerate(calendario, start=1):
+        fecha_iso = bloque["fecha"]
+        if fecha_iso not in cursor_por_dia:
+            d = date.fromisoformat(fecha_iso)
+            cursor_por_dia[fecha_iso] = datetime(d.year, d.month, d.day, hora_base, 0)
+
+        inicio_dt = cursor_por_dia[fecha_iso]
+        duracion_min = max(15, int(round(float(bloque["horas_asignadas"]) * 60)))
+        fin_dt = inicio_dt + timedelta(minutes=duracion_min)
+        cursor_por_dia[fecha_iso] = fin_dt + timedelta(minutes=15)
+
+        m = bloque["metodo"]
+        modalidad = MODALIDADES.get(m["modalidad"], m["modalidad"])
+        resumen = f"Estudiar {bloque['materia']} ({bloque['horas_asignadas']:g} h)"
+        descripcion = (
+            f"Modalidad: {modalidad}\n"
+            f"Técnica: {m['tecnica']}\n"
+            f"Método: {m['metodo']}\n"
+            f"Motivo: {m['motivo']}"
+        )
+        lineas.extend(
+            [
+                "BEGIN:VEVENT",
+                f"UID:kronova-{fecha_iso}-{bloque['evaluacion_id']}-{idx}@kronova.local",
+                f"DTSTAMP:{ahora_utc}",
+                f"DTSTART:{inicio_dt.strftime('%Y%m%dT%H%M%S')}",
+                f"DTEND:{fin_dt.strftime('%Y%m%dT%H%M%S')}",
+                f"SUMMARY:{_escapar_ics(resumen)}",
+                f"DESCRIPTION:{_escapar_ics(descripcion)}",
+                "END:VEVENT",
+            ]
+        )
+
+    lineas.append("END:VCALENDAR")
+    return "\r\n".join(lineas) + "\r\n"
+
+
+def generar_calendario_csv(calendario: list[dict[str, Any]]) -> bytes:
+    """Exporta los bloques del calendario en CSV UTF-8 con BOM para abrir directo en Excel."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        ["Fecha", "Materia", "Horas asignadas", "Prioridad", "Modalidad", "Técnica", "Método", "Estado"]
+    )
+    for b in calendario:
+        m = b["metodo"]
+        writer.writerow(
+            [
+                b["fecha"],
+                b["materia"],
+                f"{b['horas_asignadas']:g}",
+                f"{b['prioridad']:g}",
+                MODALIDADES.get(m["modalidad"], m["modalidad"]),
+                m["tecnica"],
+                m["metodo"],
+                b["estado"],
+            ]
+        )
+    return buffer.getvalue().encode("utf-8-sig")
+
+
 def mostrar_plan(calendario: list[dict[str, Any]]) -> None:
     """Agrupa y renderiza los bloques de estudio diarios del calendario generado.
 
@@ -629,6 +772,25 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
 
     if calendario:
         mostrar_plan(calendario)
+        col_ics, col_csv = st.columns(2)
+        col_ics.download_button(
+            "Descargar para calendario (.ics)",
+            data=generar_calendario_ics(
+                calendario, estudiante["franja_preferida"], estudiante["nombre"]
+            ),
+            file_name="kronova_calendario.ics",
+            mime="text/calendar",
+            icon=":material/event_available:",
+            use_container_width=True,
+        )
+        col_csv.download_button(
+            "Descargar horario en Excel (.csv)",
+            data=generar_calendario_csv(calendario),
+            file_name="kronova_calendario.csv",
+            mime="text/csv",
+            icon=":material/table_view:",
+            use_container_width=True,
+        )
     else:
         st.info("No hay horas por planificar: tus evaluaciones ya están cubiertas o no tienen fecha futura.")
 
