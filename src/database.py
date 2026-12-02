@@ -456,3 +456,54 @@ def actualizar_disponibilidad_estudiante(
             """,
             (float(horas_disponibles_dia), franja_preferida, int(estudiante_id)),
         )
+
+
+def obtener_materias(
+    estudiante_id: int, ruta_db: str = DEFAULT_DB_PATH
+) -> list[dict[str, Any]]:
+    """Devuelve las materias de un estudiante ordenadas por prioridad descendente y nombre."""
+    with _conectar(ruta_db) as conn:
+        rows = conn.execute(
+            """
+            SELECT id, estudiante_id, nombre, prioridad
+            FROM materias
+            WHERE estudiante_id = ?
+            ORDER BY prioridad DESC, nombre ASC
+            """,
+            (int(estudiante_id),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def actualizar_evaluacion(
+    evaluacion_id: int,
+    estudiante_id: int,
+    fecha_entrega: str,
+    porcentaje: float,
+    dificultad: int,
+    horas_estimadas: float,
+    descripcion: str,
+    ruta_db: str = DEFAULT_DB_PATH,
+) -> None:
+    """Actualiza fecha, porcentaje, dificultad, horas estimadas y descripción de una evaluación."""
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            UPDATE evaluaciones
+            SET fecha_entrega = ?,
+                porcentaje = ?,
+                dificultad = ?,
+                horas_estimadas = ?,
+                descripcion = ?
+            WHERE id = ? AND estudiante_id = ?
+            """,
+            (
+                fecha_entrega,
+                float(porcentaje),
+                int(dificultad),
+                float(horas_estimadas),
+                descripcion.strip(),
+                int(evaluacion_id),
+                int(estudiante_id),
+            ),
+        )
