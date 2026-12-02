@@ -482,3 +482,103 @@ def graficar_eficiencia_horaria(
     if guardar:
         _guardar_figura(fig, "05_eficiencia_horaria.png")
     return fig
+
+
+def simular_escenario_academico(
+    df: pd.DataFrame,
+    horas_estudio: float,
+    asistencia: float,
+    horas_sueno: float,
+    metodo: str,
+) -> dict[str, Any]:
+    """Estima el rango de nota esperada usando percentiles reales del dataset (sin ML).
+
+    Busca estudiantes reales con hábitos cercanos en el dataset de 20.000 registros;
+    si el grupo es muy pequeño (< 30 casos), amplía suavemente la ventana de búsqueda.
+    """
+    promedio_global = float(df["exam_score"].mean())
+    ventanas = [
+        (0.75, 8.0, 0.8),
+        (1.25, 12.0, 1.3),
+        (2.0, 18.0, 2.0),
+        (3.0, 25.0, 3.0),
+    ]
+
+    cohorte = pd.DataFrame()
+    for tol_h, tol_a, tol_s in ventanas:
+        mascara = (
+            df["study_hours"].between(horas_estudio - tol_h, horas_estudio + tol_h)
+            & df["class_attendance"].between(asistencia - tol_a, asistencia + tol_a)
+            & df["sleep_hours"].between(horas_sueno - tol_s, horas_sueno + tol_s)
+            & (df["study_method"] == metodo)
+        )
+        candidatos = df.loc[mascara]
+        if len(candidatos) >= 30:
+            cohorte = candidatos
+            break
+        if len(candidatos) > len(cohorte):
+            cohorte = candidatos
+
+    if cohorte.empty:
+        cohorte = df.loc[df["study_method"] == metodo]
+    if cohorte.empty:
+        cohorte = df
+
+    nota_esperada = float(cohorte["exam_score"].mean())
+    p25 = float(cohorte["exam_score"].quantile(0.25))
+    p75 = float(cohorte["exam_score"].quantile(0.75))
+
+    # Comparación directa contra autoestudio bajo hábitos similares
+    mascara_auto = (
+        df["study_hours"].between(horas_estudio - 1.25, horas_estudio + 1.25)
+        & df["class_attendance"].between(asistencia - 12.0, asistencia + 12.0)
+        & (df["study_method"] == "self-study")
+    )
+    cohorte_auto = df.loc[mascara_auto]
+    base_auto = (
+        float(cohorte_auto["exam_score"].mean())
+        if len(cohorte_auto) >= 15
+        else float(df.loc[df["study_method"] == "self-study", "exam_score"].mean())
+    )
+
+    return {
+        "nota_esperada": round(nota_esperada, 1),
+        "p25": round(p25, 1),
+        "p75": round(p75, 1),
+        "n_similares": int(len(cohorte)),
+        "promedio_global": round(promedio_global, 1),
+        "delta_global": round(nota_esperada - promedio_global, 1),
+        "delta_vs_autoestudio": round(nota_esperada - base_auto, 1),
+    }
+
+
+def calcular_benchmark_estudiante(
+    df: pd.DataFrame,
+    horas_dia: float,
+) -> dict[str, Any]:
+    """Compara las horas diarias del estudiante contra los 20.000 registros y el Top 20 %."""
+    percentil_horas = float((df["study_hours"] <= horas_dia).mean() * 100.0)
+    corte_top20 = float(df["exam_score"].quantile(0.80))
+    top20 = df.loc[df["exam_score"] >= corte_top20]
+
+    horas_top20 = float(top20["study_hours"].mean())
+    asistencia_top20 = float(top20["class_attendance"].mean())
+    sueno_top20 = float(top20["sleep_hours"].mean())
+    metodo_top20 = str(top20["study_method"].mode().iloc[0])
+
+    # Ganancia histórica en exámenes difíciles al pasar de self-study a mixed
+    dificiles = df.loc[df["exam_difficulty"] == "hard"]
+    prom_auto_hard = float(dificiles.loc[dificiles["study_method"] == "self-study", "exam_score"].mean())
+    prom_mixed_hard = float(dificiles.loc[dificiles["study_method"] == "mixed", "exam_score"].mean())
+    prom_coach_hard = float(dificiles.loc[dificiles["study_method"] == "coaching", "exam_score"].mean())
+
+    return {
+        "percentil_horas": round(percentil_horas, 1),
+        "corte_top20": round(corte_top20, 1),
+        "horas_top20": round(horas_top20, 2),
+        "asistencia_top20": round(asistencia_top20, 1),
+        "sueno_top20": round(sueno_top20, 1),
+        "metodo_top20": ETIQUETAS_METODO.get(metodo_top20, metodo_top20),
+        "ganancia_mixed_dificil": round(prom_mixed_hard - prom_auto_hard, 1),
+        "ganancia_coaching_dificil": round(prom_coach_hard - prom_auto_hard, 1),
+    }
