@@ -270,6 +270,17 @@ def obtener_estudiante_por_id(id:int, ruta_db: str = DEFAULT_DB_PATH)->dict[str,
 
     return dict(estudiante) if estudiante else None
 
+def eliminar_estudiante(id:int, ruta_db:str=DEFAULT_DB_PATH) -> None:
+    # Elimina un estudiante de la base de datos
+    with _conectar(ruta_db) as conn:
+        conn.execute(
+            """
+            DELETE FROM estudiantes
+            WHERE id = ?
+            """,
+            (id,)
+        )
+
 def obtener_o_crear_materia(
     estudiante_id: int,
     nombre: str,
