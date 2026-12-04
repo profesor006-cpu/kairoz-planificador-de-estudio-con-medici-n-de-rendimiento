@@ -27,6 +27,7 @@ from src.database import (
     actualizar_evaluacion,
     actualizar_horas_completadas,
     cargar_datos_demo,
+    eliminar_estudiante,
     eliminar_evaluacion,
     guardar_evaluacion,
     inicializar_db,
@@ -816,6 +817,45 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
                 st.session_state.pop("plan_reajustado", None)
                 avisar("Disponibilidad actualizada. Tu calendario ya se adaptó a tu nuevo horario.")
                 st.rerun()
+
+        with st.expander("Gestionar mi cuenta", expanded=False):
+            if bool(estudiante.get("es_demo")):
+                st.info(
+                    "Esta es una cuenta de demostración precargada de Kronova y está protegida contra eliminación."
+                )
+            else:
+                st.caption(
+                    "Esta acción eliminará permanentemente tu cuenta junto con tus materias, evaluaciones "
+                    "y sesiones registradas. No se puede deshacer."
+                )
+                clave_confirmacion = st.text_input(
+                    "Confirma tu contraseña actual",
+                    type="password",
+                    key="del_cuenta_clave",
+                )
+                confirmar_cuenta = st.checkbox(
+                    "Confirmo que quiero eliminar mi cuenta y todos mis datos",
+                    key="confirm_del_cuenta",
+                )
+                if st.button(
+                    "Eliminar mi cuenta",
+                    key="btn_eliminar_cuenta",
+                    icon=":material/person_remove:",
+                    disabled=not confirmar_cuenta,
+                ):
+                    est_verificado, _ = auth.iniciar_sesion(estudiante["correo"], clave_confirmacion)
+                    if est_verificado is None:
+                        st.info("La contraseña no coincide. Escribe tu contraseña actual para confirmar.")
+                    elif eliminar_estudiante(estudiante["id"]):
+                        for clave in auth.CLAVES_SESION:
+                            st.session_state.pop(clave, None)
+                        st.session_state.pop("mostrar_tutorial", None)
+                        st.session_state.pop("tutorial_cerrado", None)
+                        st.session_state.pop("cal_horas", None)
+                        avisar("Tu cuenta fue eliminada correctamente.")
+                        st.rerun()
+                    else:
+                        st.info("Esta cuenta está protegida y no puede eliminarse.")
 
     with tab_metodos:
         if not evaluaciones:
@@ -1607,13 +1647,13 @@ def main() -> None:
     preparar_base_de_datos()
     theme.aplicar_tema()
 
+    mostrar_aviso()
     estudiante = st.session_state.get("estudiante")
     if estudiante is None:
         pantalla_ingreso()
         return
 
     barra_lateral(estudiante)
-    mostrar_aviso()
     VISTAS[st.session_state.get("seccion", "perfil")](estudiante)
 
 
