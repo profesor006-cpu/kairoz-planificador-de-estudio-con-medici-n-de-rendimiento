@@ -39,7 +39,6 @@ from src.database import (
 )
 from src.planner import (
     filtrar_evaluaciones_vigentes,
-    generar_calendario,
     modo_rescate,
     reajustar_calendario,
     recomendar_metodo,
@@ -209,33 +208,124 @@ def datos_historicos() -> pd.DataFrame:
     return cargar_datos()
 
 
-@st.cache_resource(show_spinner=False)
-def figura_historica(nombre: str, oscuro: bool = False):
-    """Genera y cachea una figura de Matplotlib a partir de los datos históricos.
+def _figura_a_png(fig: Any) -> bytes:
+    """Exporta una figura de Matplotlib a bytes PNG en memoria y libera la figura."""
+    buf = io.BytesIO()
+    try:
+        fig.savefig(
+            buf,
+            format="png",
+            dpi=150,
+            bbox_inches="tight",
+            facecolor=fig.get_facecolor(),
+        )
+        return buf.getvalue()
+    finally:
+        plt.close(fig)
 
-    Qué hace:
-        Busca dinámicamente en el módulo `analytics` la función indicada por `nombre` y la ejecuta
-        con `datos_historicos()`, `guardar=False` y el tema activo (`oscuro`) para obtener el objeto `Figure`.
 
-    Dónde se usa en el código:
-        - `mostrar_figura()`: para recuperar el gráfico cacheado antes de dibujarlo en Streamlit.
-    """
-    return getattr(analytics, nombre)(datos_historicos(), guardar=False, oscuro=oscuro)
+@st.cache_data(show_spinner=False)
+def imagen_grafica_historica(nombre: str, oscuro: bool = False) -> bytes:
+    """Genera y cachea como PNG (bytes) un gráfico histórico de Matplotlib."""
+    fig = getattr(analytics, nombre)(datos_historicos(), guardar=False, oscuro=oscuro)
+    return _figura_a_png(fig)
+
+
+@st.cache_data(show_spinner=False)
+def imagen_horas_y_asistencia(horas_usuario: float, oscuro: bool = False) -> bytes:
+    """Genera y cachea como PNG el gráfico de horas/asistencia con marcador personal."""
+    fig = analytics.graficar_horas_y_asistencia(
+        datos_historicos(),
+        guardar=False,
+        horas_usuario=horas_usuario,
+        oscuro=oscuro,
+    )
+    return _figura_a_png(fig)
+
+
+@st.cache_data(show_spinner=False)
+def imagen_eficiencia_horaria(
+    firma_sesiones: tuple[tuple[str, int, float], ...],
+    oscuro: bool = False,
+) -> bytes:
+    """Genera y cachea como PNG el gráfico de eficiencia horaria del estudiante."""
+    sesiones_df = pd.DataFrame(
+        firma_sesiones, columns=["franja_horaria", "eficiencia", "duracion_horas"]
+    )
+    fig = analytics.graficar_eficiencia_horaria(
+        sesiones_df, guardar=False, oscuro=oscuro
+    )
+    return _figura_a_png(fig)
+
+
+@st.cache_data(show_spinner=False)
+def resumen_historico_cache() -> dict[str, Any]:
+    """Cachea los KPIs globales del dataset histórico."""
+    return analytics.resumen_general(datos_historicos())
+
+
+@st.cache_data(show_spinner=False)
+def benchmark_estudiante_cache(horas_dia: float) -> dict[str, Any]:
+    """Cachea el benchmark del estudiante contra el Top 20 % para sus horas diarias."""
+    return analytics.calcular_benchmark_estudiante(datos_historicos(), horas_dia)
+
+
+@st.cache_data(show_spinner=False)
+def tablas_analisis_cache() -> dict[str, Any]:
+    """Precalcula y cachea las tablas estadísticas derivadas del dataset histórico."""
+    df = datos_historicos()
+    etiquetas_vars = [
+        ("age", "Edad (años)", "{:.1f}"),
+        ("study_hours", "Horas de estudio al día", "{:.2f} h"),
+        ("class_attendance", "Asistencia a clases", "{:.1f} %"),
+        ("sleep_hours", "Horas de sueño por noche", "{:.1f} h"),
+        ("exam_score", "Nota del examen (0–100)", "{:.1f}"),
+    ]
+    filas_desc = []
+    for col_name, nombre_legible, fmt in etiquetas_vars:
+        if col_name in df.columns:
+            s = df[col_name]
+            filas_desc.append(
+                {
+                    "Variable": nombre_legible,
+                    "Promedio": fmt.format(float(s.mean())),
+                    "Desviación": fmt.format(float(s.std())),
+                    "Mínimo": fmt.format(float(s.min())),
+                    "Mediana (50 %)": fmt.format(float(s.median())),
+                    "Máximo": fmt.format(float(s.max())),
+                }
+            )
+    descriptiva = pd.DataFrame(filas_desc).set_index("Variable") if filas_desc else pd.DataFrame()
+
+    por_curso = df.groupby("course")["exam_score"].agg(["mean", "count"]).round(2)
+    por_curso.index = [CURSOS_LEGIBLES.get(str(c).lower(), str(c)) for c in por_curso.index]
+    por_curso.index.name = "Carrera"
+    por_curso = por_curso.rename(
+        columns={"mean": "Nota promedio", "count": "Estudiantes"}
+    ).sort_values("Nota promedio", ascending=False)
+
+    corr = df[["study_hours", "class_attendance", "exam_score"]].corr().round(2)
+    cruce = df.pivot_table(
+        index="study_method",
+        columns="exam_difficulty",
+        values="exam_score",
+        aggfunc="mean",
+    ).round(1)
+
+    return {
+        "descriptiva": descriptiva,
+        "por_curso": por_curso,
+        "corr_horas": float(corr.loc["study_hours", "exam_score"]),
+        "corr_asist": float(corr.loc["class_attendance", "exam_score"]),
+        "cruce_metodos": cruce,
+    }
 
 
 def mostrar_figura(nombre: str) -> None:
-    """Despliega en la interfaz un gráfico histórico manejando posibles errores de renderizado.
-
-    Qué hace:
-        Llama a `figura_historica(nombre, oscuro)` y renderiza la figura con `st.pyplot()`. Si ocurre
-        cualquier excepción, captura el fallo y muestra un mensaje informativo sin interrumpir la app.
-
-    Dónde se usa en el código:
-        - `vista_analisis()`: en las pestañas "Por curso" (`graficar_rendimiento_por_curso`),
-          "Métodos y dificultad" (`graficar_metodos_y_dificultad`) y "Rangos" (`graficar_rangos_rendimiento`).
-    """
+    """Despliega en la interfaz un gráfico histórico cacheado como PNG."""
     try:
-        st.pyplot(figura_historica(nombre, theme.tema_actual() == "oscuro"), clear_figure=False)
+        png = imagen_grafica_historica(nombre, theme.tema_actual() == "oscuro")
+        st.image(png, width="stretch")
     except Exception as exc:  # noqa: BLE001 - la interfaz no debe caerse por un gráfico
         st.info("Este gráfico no está disponible por ahora.")
         st.caption(f"Detalle técnico: {exc}")
@@ -324,7 +414,10 @@ def pantalla_ingreso() -> None:
 
 
 # --------------------------------------------------------------------------- barra lateral
-def barra_lateral(estudiante: dict[str, Any]) -> None:
+def barra_lateral(
+    estudiante: dict[str, Any],
+    evaluaciones: list[dict[str, Any]] | None = None,
+) -> None:
     """Construye el menú de navegación lateral y los controles de sesión.
 
     Qué hace:
@@ -337,9 +430,11 @@ def barra_lateral(estudiante: dict[str, Any]) -> None:
     """
     theme.mostrar_logo_lateral()
     hoy_lat = date.today().isoformat()
+    if evaluaciones is None:
+        evaluaciones = obtener_evaluaciones(estudiante["id"])
     pendientes_lat = sum(
         1
-        for e in obtener_evaluaciones(estudiante["id"])
+        for e in evaluaciones
         if not e["completada"] and e["fecha_entrega"] > hoy_lat
     )
     etiqueta_pend = "1 pendiente" if pendientes_lat == 1 else f"{pendientes_lat} pendientes"
@@ -377,7 +472,174 @@ def barra_lateral(estudiante: dict[str, Any]) -> None:
 
 
 # --------------------------------------------------------------------------- perfil y evaluaciones
-def vista_perfil(estudiante: dict[str, Any]) -> None:
+@st.fragment
+def _fragmento_gestionar_evaluacion(
+    estudiante_id: int, evaluaciones: list[dict[str, Any]]
+) -> None:
+    """Fragmento aislado para seleccionar y editar/calificar/eliminar una evaluación."""
+    etiquetas_gestion = {
+        f"#{e['id']} · {e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e
+        for e in evaluaciones
+    }
+    seleccion_gestion = st.selectbox(
+        "Elige la evaluación que quieres actualizar",
+        list(etiquetas_gestion),
+        key="perfil_gestion_eval",
+    )
+    ev_sel = etiquetas_gestion[seleccion_gestion]
+
+    t_nota, t_editar, t_borrar = st.tabs(["Calificación y estado", "Editar datos", "Eliminar"])
+
+    with t_nota:
+        col_nota, col_estado = st.columns(2)
+        with col_nota:
+            nota_inicial = (
+                float(ev_sel["calificacion"]) if ev_sel.get("calificacion") is not None else 15.0
+            )
+            nota = st.number_input(
+                "Calificación obtenida (0 a 20)",
+                min_value=0.0,
+                max_value=20.0,
+                value=nota_inicial,
+                step=0.5,
+                format="%.2f",
+                key=f"nota_eval_{ev_sel['id']}",
+            )
+            if st.button(
+                "Guardar nota y marcar completada",
+                key=f"btn_nota_{ev_sel['id']}",
+                type="primary",
+                icon=":material/task_alt:",
+                use_container_width=True,
+            ):
+                registrar_calificacion(
+                    ev_sel["id"], estudiante_id, ev_sel["materia_id"], float(nota)
+                )
+                actualizar_estado_evaluacion(
+                    ev_sel["id"], estudiante_id, ev_sel["materia_id"], 1
+                )
+                st.session_state.pop("plan_reajustado", None)
+                avisar(f"Calificación de {ev_sel['materia']} ({nota:.2f}/20) registrada.")
+                st.rerun(scope="app")
+
+        with col_estado:
+            esta_completada = bool(ev_sel["completada"])
+            texto_estado = (
+                "Marcar como pendiente" if esta_completada else "Marcar como completada (sin nota)"
+            )
+            nuevo_estado = 0 if esta_completada else 1
+            st.write("")
+            st.write("")
+            if st.button(
+                texto_estado,
+                key=f"btn_estado_{ev_sel['id']}",
+                icon=":material/undo:" if esta_completada else ":material/check_circle:",
+                use_container_width=True,
+            ):
+                actualizar_estado_evaluacion(
+                    ev_sel["id"], estudiante_id, ev_sel["materia_id"], nuevo_estado
+                )
+                st.session_state.pop("plan_reajustado", None)
+                avisar(
+                    f"{ev_sel['materia']} marcada como "
+                    f"{'pendiente' if nuevo_estado == 0 else 'completada'}."
+                )
+                st.rerun(scope="app")
+
+    with t_editar:
+        with st.form(f"form_editar_eval_{ev_sel['id']}", enter_to_submit=False):
+            ed1, ed2 = st.columns(2)
+            nueva_fecha = ed1.date_input(
+                "Fecha de entrega",
+                value=date.fromisoformat(ev_sel["fecha_entrega"]),
+                key=f"ed_fecha_{ev_sel['id']}",
+            )
+            nuevo_pct = ed2.number_input(
+                "Valor en la nota (%)",
+                1.0,
+                100.0,
+                float(ev_sel["porcentaje"]),
+                1.0,
+                key=f"ed_pct_{ev_sel['id']}",
+            )
+            ed3, ed4 = st.columns(2)
+            nuevas_h_est = ed3.number_input(
+                "Horas estimadas",
+                0.5,
+                200.0,
+                float(ev_sel["horas_estimadas"]),
+                0.5,
+                key=f"ed_horas_{ev_sel['id']}",
+            )
+            nueva_dif = ed4.number_input(
+                "Dificultad (1 a 5)",
+                1,
+                5,
+                int(ev_sel["dificultad"]),
+                1,
+                key=f"ed_dif_{ev_sel['id']}",
+            )
+            nueva_desc = st.text_input(
+                "Descripción",
+                value=str(ev_sel.get("descripcion") or ""),
+                key=f"ed_desc_{ev_sel['id']}",
+            )
+            guardar_ed = st.form_submit_button(
+                "Guardar cambios", type="primary", icon=":material/save:"
+            )
+        if guardar_ed:
+            actualizar_evaluacion(
+                ev_sel["id"],
+                estudiante_id,
+                nueva_fecha.isoformat(),
+                float(nuevo_pct),
+                int(nueva_dif),
+                float(nuevas_h_est),
+                nueva_desc or f"{ev_sel['tipo']} de {ev_sel['materia']}",
+            )
+            st.session_state.pop("plan_reajustado", None)
+            avisar(f"Cambios en {ev_sel['materia']} guardados. Tu calendario se actualizó.")
+            st.rerun(scope="app")
+
+    with t_borrar:
+        st.caption(
+            f"Esta acción eliminará permanentemente «{ev_sel['materia']} · {ev_sel['tipo']}» "
+            "de tus evaluaciones."
+        )
+        confirmar_borrado = st.checkbox(
+            "Confirmo que quiero eliminar esta evaluación",
+            key=f"confirm_del_{ev_sel['id']}",
+        )
+        if st.button(
+            "Eliminar evaluación",
+            key=f"btn_del_{ev_sel['id']}",
+            icon=":material/delete:",
+            disabled=not confirmar_borrado,
+        ):
+            eliminar_evaluacion(ev_sel["id"], estudiante_id, ev_sel["materia_id"])
+            st.session_state.pop("plan_reajustado", None)
+            avisar(f"Evaluación de {ev_sel['materia']} eliminada.")
+            st.rerun(scope="app")
+
+
+@st.fragment
+def _fragmento_como_estudiar(evaluaciones: list[dict[str, Any]]) -> None:
+    """Fragmento aislado para consultar recomendaciones por evaluación sin recargar la página."""
+    st.caption(
+        "Kronova adapta la modalidad y técnica de estudio según el área de cada materia, "
+        "el tipo de evaluación y su dificultad."
+    )
+    opciones = {
+        f"{e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e for e in evaluaciones
+    }
+    elegida = opciones[st.selectbox("Evaluación", list(opciones), key="perfil_metodo")]
+    tarjeta_metodo(recomendar_metodo(elegida["materia"], elegida["dificultad"], elegida["tipo"]))
+
+
+def vista_perfil(
+    estudiante: dict[str, Any],
+    evaluaciones: list[dict[str, Any]] | None = None,
+) -> None:
     """Renderiza la vista de perfil del estudiante y gestión de evaluaciones.
 
     Qué hace:
@@ -392,7 +654,8 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
     st.title("Perfil y evaluaciones")
     st.caption(f"{estudiante['nombre']} · {estudiante['carrera']} · {estudiante['correo']}")
 
-    evaluaciones = obtener_evaluaciones(estudiante["id"])
+    if evaluaciones is None:
+        evaluaciones = obtener_evaluaciones(estudiante["id"])
     hoy = date.today().isoformat()
     pendientes = [e for e in evaluaciones if not e["completada"] and e["fecha_entrega"] > hoy]
 
@@ -638,149 +901,7 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
 
         if evaluaciones:
             with st.expander("Gestionar una evaluación (editar, calificar o eliminar)", expanded=True):
-                etiquetas_gestion = {
-                    f"#{e['id']} · {e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e
-                    for e in evaluaciones
-                }
-                seleccion_gestion = st.selectbox(
-                    "Elige la evaluación que quieres actualizar",
-                    list(etiquetas_gestion),
-                    key="perfil_gestion_eval",
-                )
-                ev_sel = etiquetas_gestion[seleccion_gestion]
-
-                t_nota, t_editar, t_borrar = st.tabs(["Calificación y estado", "Editar datos", "Eliminar"])
-
-                with t_nota:
-                    col_nota, col_estado = st.columns(2)
-                    with col_nota:
-                        nota_inicial = (
-                            float(ev_sel["calificacion"]) if ev_sel.get("calificacion") is not None else 15.0
-                        )
-                        nota = st.number_input(
-                            "Calificación obtenida (0 a 20)",
-                            min_value=0.0,
-                            max_value=20.0,
-                            value=nota_inicial,
-                            step=0.5,
-                            format="%.2f",
-                            key=f"nota_eval_{ev_sel['id']}",
-                        )
-                        if st.button(
-                            "Guardar nota y marcar completada",
-                            key=f"btn_nota_{ev_sel['id']}",
-                            type="primary",
-                            icon=":material/task_alt:",
-                            use_container_width=True,
-                        ):
-                            registrar_calificacion(
-                                ev_sel["id"], estudiante["id"], ev_sel["materia_id"], float(nota)
-                            )
-                            actualizar_estado_evaluacion(
-                                ev_sel["id"], estudiante["id"], ev_sel["materia_id"], 1
-                            )
-                            st.session_state.pop("plan_reajustado", None)
-                            avisar(f"Calificación de {ev_sel['materia']} ({nota:.2f}/20) registrada.")
-                            st.rerun()
-
-                    with col_estado:
-                        esta_completada = bool(ev_sel["completada"])
-                        texto_estado = (
-                            "Marcar como pendiente" if esta_completada else "Marcar como completada (sin nota)"
-                        )
-                        nuevo_estado = 0 if esta_completada else 1
-                        st.write("")
-                        st.write("")
-                        if st.button(
-                            texto_estado,
-                            key=f"btn_estado_{ev_sel['id']}",
-                            icon=":material/undo:" if esta_completada else ":material/check_circle:",
-                            use_container_width=True,
-                        ):
-                            actualizar_estado_evaluacion(
-                                ev_sel["id"], estudiante["id"], ev_sel["materia_id"], nuevo_estado
-                            )
-                            st.session_state.pop("plan_reajustado", None)
-                            avisar(
-                                f"{ev_sel['materia']} marcada como "
-                                f"{'pendiente' if nuevo_estado == 0 else 'completada'}."
-                            )
-                            st.rerun()
-
-                with t_editar:
-                    with st.form(f"form_editar_eval_{ev_sel['id']}", enter_to_submit=False):
-                        ed1, ed2 = st.columns(2)
-                        nueva_fecha = ed1.date_input(
-                            "Fecha de entrega",
-                            value=date.fromisoformat(ev_sel["fecha_entrega"]),
-                            key=f"ed_fecha_{ev_sel['id']}",
-                        )
-                        nuevo_pct = ed2.number_input(
-                            "Valor en la nota (%)",
-                            1.0,
-                            100.0,
-                            float(ev_sel["porcentaje"]),
-                            1.0,
-                            key=f"ed_pct_{ev_sel['id']}",
-                        )
-                        ed3, ed4 = st.columns(2)
-                        nuevas_h_est = ed3.number_input(
-                            "Horas estimadas",
-                            0.5,
-                            200.0,
-                            float(ev_sel["horas_estimadas"]),
-                            0.5,
-                            key=f"ed_horas_{ev_sel['id']}",
-                        )
-                        nueva_dif = ed4.number_input(
-                            "Dificultad (1 a 5)",
-                            1,
-                            5,
-                            int(ev_sel["dificultad"]),
-                            1,
-                            key=f"ed_dif_{ev_sel['id']}",
-                        )
-                        nueva_desc = st.text_input(
-                            "Descripción",
-                            value=str(ev_sel.get("descripcion") or ""),
-                            key=f"ed_desc_{ev_sel['id']}",
-                        )
-                        guardar_ed = st.form_submit_button(
-                            "Guardar cambios", type="primary", icon=":material/save:"
-                        )
-                    if guardar_ed:
-                        actualizar_evaluacion(
-                            ev_sel["id"],
-                            estudiante["id"],
-                            nueva_fecha.isoformat(),
-                            float(nuevo_pct),
-                            int(nueva_dif),
-                            float(nuevas_h_est),
-                            nueva_desc or f"{ev_sel['tipo']} de {ev_sel['materia']}",
-                        )
-                        st.session_state.pop("plan_reajustado", None)
-                        avisar(f"Cambios en {ev_sel['materia']} guardados. Tu calendario se actualizó.")
-                        st.rerun()
-
-                with t_borrar:
-                    st.caption(
-                        f"Esta acción eliminará permanentemente «{ev_sel['materia']} · {ev_sel['tipo']}» "
-                        "de tus evaluaciones."
-                    )
-                    confirmar_borrado = st.checkbox(
-                        "Confirmo que quiero eliminar esta evaluación",
-                        key=f"confirm_del_{ev_sel['id']}",
-                    )
-                    if st.button(
-                        "Eliminar evaluación",
-                        key=f"btn_del_{ev_sel['id']}",
-                        icon=":material/delete:",
-                        disabled=not confirmar_borrado,
-                    ):
-                        eliminar_evaluacion(ev_sel["id"], estudiante["id"], ev_sel["materia_id"])
-                        st.session_state.pop("plan_reajustado", None)
-                        avisar(f"Evaluación de {ev_sel['materia']} eliminada.")
-                        st.rerun()
+                _fragmento_gestionar_evaluacion(estudiante["id"], evaluaciones)
 
         with st.expander("Ajustar mi disponibilidad", expanded=False):
             with st.form("form_disponibilidad", enter_to_submit=False):
@@ -861,15 +982,7 @@ def vista_perfil(estudiante: dict[str, Any]) -> None:
         if not evaluaciones:
             st.info("Agrega tu primera evaluación para ver recomendaciones personalizadas de estudio.")
         else:
-            st.caption(
-                "Kronova adapta la modalidad y técnica de estudio según el área de cada materia, "
-                "el tipo de evaluación y su dificultad."
-            )
-            opciones = {
-                f"{e['materia']} · {e['tipo']} · {fecha_corta(e['fecha_entrega'])}": e for e in evaluaciones
-            }
-            elegida = opciones[st.selectbox("Evaluación", list(opciones), key="perfil_metodo")]
-            tarjeta_metodo(recomendar_metodo(elegida["materia"], elegida["dificultad"], elegida["tipo"]))
+            _fragmento_como_estudiar(evaluaciones)
 
 
 # --------------------------------------------------------------------------- calendario y reajuste
@@ -1110,20 +1223,24 @@ def mostrar_plan(calendario: list[dict[str, Any]]) -> None:
                 tarjeta_dia(fecha)
 
 
-def vista_calendario(estudiante: dict[str, Any]) -> None:
+def vista_calendario(
+    estudiante: dict[str, Any],
+    evaluaciones: list[dict[str, Any]] | None = None,
+) -> None:
     """Renderiza la vista del planificador de estudio, reajuste y registro de sesiones.
 
     Qué hace:
         Permite configurar fecha de inicio y horas diarias, calcula y muestra el calendario de estudio
-        (`generar_calendario`), alerta si el tiempo es insuficiente sugiriendo el Modo Rescate,
-        permite recalcular el plan ante días incumplidos (`reajustar_calendario`) y ofrece un formulario
-        para registrar sesiones reales de estudio (`registrar_sesion` y `actualizar_horas_completadas`).
+        (`reajustar_calendario`), alerta si el tiempo es insuficiente sugiriendo el Modo Rescate,
+        permite recalcular el plan ante días incumplidos y ofrece un formulario para registrar sesiones
+        reales de estudio (`registrar_sesion` y `actualizar_horas_completadas`).
 
     Dónde se usa en el código:
         - Diccionario `VISTAS["calendario"]`, invocado desde `main()` cuando la sección activa es `"calendario"`.
     """
     st.title("Calendario")
-    evaluaciones = obtener_evaluaciones(estudiante["id"])
+    if evaluaciones is None:
+        evaluaciones = obtener_evaluaciones(estudiante["id"])
     if not evaluaciones:
         st.info("Aún no tienes evaluaciones. Agrega la primera para armar tu calendario.")
         st.button("Agregar evaluación", on_click=ir_a, args=("perfil",), type="primary")
@@ -1147,10 +1264,10 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
             "Ya movimos tus horas a los próximos días."
         )
     else:
-        calendario = generar_calendario(evaluaciones, horas_dia, inicio.isoformat())
-        # Reajustar desde el día anterior al inicio recalcula todo el plan y permite
-        # saber si las horas alcanzan (alerta y modo rescate) sin duplicar lógica.
+        # Reajustar desde el día anterior al inicio genera el calendario desde `inicio`
+        # y calcula además horas pendientes, disponibilidad y alertas en una sola pasada.
         resultado = reajustar_calendario(evaluaciones, (inicio - timedelta(days=1)).isoformat(), horas_dia)
+        calendario = resultado["calendario"]
 
     m1, m2, m3 = st.columns(3)
     m1.metric("Horas por cubrir", f"{resultado['horas_pendientes']:g} h")
@@ -1211,28 +1328,33 @@ def vista_calendario(estudiante: dict[str, Any]) -> None:
         col_ics, col_csv, col_rep = st.columns(3)
         col_ics.download_button(
             "Calendario (.ics)",
-            data=generar_calendario_ics(
-                calendario, estudiante["franja_preferida"], estudiante["nombre"]
+            data=lambda c=calendario, f=estudiante["franja_preferida"], n=estudiante["nombre"]: generar_calendario_ics(
+                c, f, n
             ),
             file_name="kronova_calendario.ics",
             mime="text/calendar",
             icon=":material/event_available:",
+            on_click="ignore",
             use_container_width=True,
         )
         col_csv.download_button(
             "Horario (.csv)",
-            data=generar_calendario_csv(calendario),
+            data=lambda c=calendario: generar_calendario_csv(c),
             file_name="kronova_calendario.csv",
             mime="text/csv",
             icon=":material/table_view:",
+            on_click="ignore",
             use_container_width=True,
         )
         col_rep.download_button(
             "Reporte (.html / PDF)",
-            data=generar_reporte_semanal_html(estudiante, evaluaciones, calendario, resultado),
+            data=lambda est=estudiante, evs=evaluaciones, c=calendario, r=resultado: generar_reporte_semanal_html(
+                est, evs, c, r
+            ),
             file_name="kronova_reporte_semanal.html",
             mime="text/html",
             icon=":material/description:",
+            on_click="ignore",
             use_container_width=True,
         )
     else:
@@ -1336,39 +1458,13 @@ def tabla_rescate(items: list[dict[str, Any]]) -> pd.DataFrame:
     ).set_index("Materia")
 
 
-def vista_rescate(estudiante: dict[str, Any]) -> None:
-    """Renderiza la interfaz de priorización de emergencia (Modo Rescate).
-
-    Qué hace:
-        Filtra las evaluaciones vigentes (`filtrar_evaluaciones_vigentes`), estima la capacidad de
-        horas hasta la última entrega, permite al usuario ajustar sus horas reales disponibles y
-        ejecuta `modo_rescate()` para maximizar el porcentaje de nota asegurado, mostrando los
-        resultados mediante `tabla_rescate()`.
-
-    Dónde se usa en el código:
-        - Diccionario `VISTAS["rescate"]`, invocado desde `main()` cuando la sección activa es `"rescate"`.
-    """
-    st.title("Modo Rescate")
-    st.caption("Cuando el tiempo no alcanza, te mostramos qué priorizar para asegurar la mayor parte de tu nota.")
-
-    evaluaciones = obtener_evaluaciones(estudiante["id"])
-    hoy = date.today()
-    vigentes = filtrar_evaluaciones_vigentes(evaluaciones, hoy)
-    if not vigentes:
-        st.info("Aún no tienes evaluaciones pendientes. Agrega una para usar el Modo Rescate.")
-        st.button("Agregar evaluación", on_click=ir_a, args=("perfil",), type="primary")
-        return
-
-    ids = {ev.id for ev, _ in vigentes}
-    candidatas = [e for e in evaluaciones if e["id"] in ids]
-    horas_pendientes = sum(ev.horas_restantes for ev, _ in vigentes)
-    dias = (max(entrega for _, entrega in vigentes) - hoy).days
-    capacidad = float(estudiante["horas_disponibles_dia"]) * max(0, dias)
-
-    st.markdown(
-        f"Te faltan **{horas_pendientes:g} h** de estudio y, a tu ritmo, llegas a **{capacidad:g} h** "
-        "hasta tu última entrega."
-    )
+@st.fragment
+def _fragmento_modo_rescate(
+    candidatas: list[dict[str, Any]],
+    capacidad: float,
+    en_juego: float,
+) -> None:
+    """Fragmento aislado para ajustar horas en Modo Rescate sin recargar toda la app."""
     horas = st.number_input(
         "Horas que realmente tienes",
         min_value=0.0,
@@ -1379,7 +1475,6 @@ def vista_rescate(estudiante: dict[str, Any]) -> None:
     )
 
     resultado = modo_rescate(candidatas, horas)
-    en_juego = sum(e["porcentaje"] for e in candidatas)
     m1, m2, m3 = st.columns(3)
     m1.metric("Nota asegurada", f"{resultado['porcentaje_cubierto']:g} %", help=f"De {en_juego:g} % en juego")
     m2.metric("Horas usadas", f"{resultado['horas_usadas']:g} / {resultado['horas_disponibles']:g} h")
@@ -1397,19 +1492,102 @@ def vista_rescate(estudiante: dict[str, Any]) -> None:
         st.table(tabla_rescate(resultado["descartadas_o_reducidas"]))
 
 
+def vista_rescate(
+    estudiante: dict[str, Any],
+    evaluaciones: list[dict[str, Any]] | None = None,
+) -> None:
+    """Renderiza la interfaz de priorización de emergencia (Modo Rescate).
+
+    Qué hace:
+        Filtra las evaluaciones vigentes (`filtrar_evaluaciones_vigentes`), estima la capacidad de
+        horas hasta la última entrega, permite al usuario ajustar sus horas reales disponibles y
+        ejecuta `modo_rescate()` para maximizar el porcentaje de nota asegurado, mostrando los
+        resultados mediante `tabla_rescate()`.
+
+    Dónde se usa en el código:
+        - Diccionario `VISTAS["rescate"]`, invocado desde `main()` cuando la sección activa es `"rescate"`.
+    """
+    st.title("Modo Rescate")
+    st.caption("Cuando el tiempo no alcanza, te mostramos qué priorizar para asegurar la mayor parte de tu nota.")
+
+    if evaluaciones is None:
+        evaluaciones = obtener_evaluaciones(estudiante["id"])
+    hoy = date.today()
+    vigentes = filtrar_evaluaciones_vigentes(evaluaciones, hoy)
+    if not vigentes:
+        st.info("Aún no tienes evaluaciones pendientes. Agrega una para usar el Modo Rescate.")
+        st.button("Agregar evaluación", on_click=ir_a, args=("perfil",), type="primary")
+        return
+
+    ids = {ev.id for ev, _ in vigentes}
+    candidatas = [e for e in evaluaciones if e["id"] in ids]
+    horas_pendientes = sum(ev.horas_restantes for ev, _ in vigentes)
+    dias = (max(entrega for _, entrega in vigentes) - hoy).days
+    capacidad = float(estudiante["horas_disponibles_dia"]) * max(0, dias)
+    en_juego = sum(e["porcentaje"] for e in candidatas)
+
+    st.markdown(
+        f"Te faltan **{horas_pendientes:g} h** de estudio y, a tu ritmo, llegas a **{capacidad:g} h** "
+        "hasta tu última entrega."
+    )
+    _fragmento_modo_rescate(candidatas, capacidad, en_juego)
+
+
 # --------------------------------------------------------------------------- panel de análisis
-def vista_analisis(estudiante: dict[str, Any]) -> None:
+@st.fragment
+def _fragmento_simulador(horas_disponibles_dia: float) -> None:
+    """Fragmento aislado para el simulador «¿Qué pasa si...?» sin re-renderizar las demás pestañas."""
+    df = datos_historicos()
+    st.subheader("Simulador «¿Qué pasa si...?»")
+    st.caption(
+        "Ajusta tus hábitos y consulta el rango de nota real obtenido por estudiantes similares "
+        "en los 20.000 registros (cálculo estadístico por promedios y percentiles, sin caja negra)."
+    )
+    s1, s2 = st.columns(2)
+    horas_def = min(8.0, max(0.5, float(horas_disponibles_dia)))
+    sim_horas = s1.slider("Horas de estudio al día", 0.5, 8.0, horas_def, 0.5, key="sim_horas")
+    sim_asist = s2.slider("Asistencia a clases (%)", 40, 100, 85, 5, key="sim_asist")
+    s3, s4 = st.columns(2)
+    sim_sueno = s3.slider("Horas de sueño", 4.0, 10.0, 7.0, 0.5, key="sim_sueno")
+    sim_metodo = s4.selectbox(
+        "Método de estudio",
+        list(MODALIDADES),
+        index=list(MODALIDADES).index("mixed"),
+        format_func=MODALIDADES.get,
+        key="sim_metodo",
+    )
+
+    sim = analytics.simular_escenario_academico(
+        df, sim_horas, float(sim_asist), sim_sueno, sim_metodo
+    )
+    k1, k2 = st.columns(2)
+    k1.metric("Nota esperada", f"{sim['nota_esperada']:.1f} / 100")
+    k2.metric("Rango real (P25–P75)", f"{sim['p25']:.1f} – {sim['p75']:.1f}")
+    k3, k4 = st.columns(2)
+    k3.metric("Vs. promedio global", f"{sim['delta_global']:+.1f} pts")
+    k4.metric("Vs. autoestudio", f"{sim['delta_vs_autoestudio']:+.1f} pts")
+    st.caption(
+        f"Calculado sobre {sim['n_similares']:,} estudiantes reales con hábitos similares "
+        f"(promedio global del dataset: {sim['promedio_global']:.1f}).".replace(",", ".")
+    )
+
+
+def vista_analisis(
+    estudiante: dict[str, Any],
+    evaluaciones: list[dict[str, Any]] | None = None,
+) -> None:
     """Renderiza el panel analítico con datos históricos globales y métricas personales.
 
     Qué hace:
-        Organiza seis pestañas ("Resumen", "Por curso", "Horas y asistencia", "Métodos y dificultad",
-        "Rangos" y "Tu eficiencia"). Combina el dataset histórico (`datos_historicos()`) con las
-        sesiones individuales del estudiante (`obtener_sesiones_df()`) para mostrar estadísticas,
-        tablas cruzadas y gráficos mediante `mostrar_figura()` y `analytics.graficar_eficiencia_horaria()`.
+        Organiza siete pestañas ("Simulador y benchmark", "Resumen", "Por curso", "Horas y asistencia",
+        "Métodos y dificultad", "Rangos" y "Tu eficiencia"). Combina el dataset histórico cacheado
+        (`datos_historicos()`) con las sesiones individuales del estudiante (`obtener_sesiones_df()`)
+        usando imágenes PNG cacheadas y `@st.fragment` en el simulador para máxima fluidez.
 
     Dónde se usa en el código:
         - Diccionario `VISTAS["analisis"]`, invocado desde `main()` cuando la sección activa es `"analisis"`.
     """
+    _ = evaluaciones
     st.title("Panel de análisis")
     st.caption("Qué influye en el rendimiento, según datos de 20.000 estudiantes, y cuándo rindes más tú.")
 
@@ -1417,6 +1595,9 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
         df: pd.DataFrame | None = datos_historicos()
     except FileNotFoundError:
         df = None
+
+    tablas = tablas_analisis_cache() if df is not None else None
+    oscuro = theme.tema_actual() == "oscuro"
 
     tabs = st.tabs(
         [
@@ -1435,9 +1616,7 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
         if df is None:
             st.info(sin_datos)
         else:
-            bench = analytics.calcular_benchmark_estudiante(
-                df, float(estudiante["horas_disponibles_dia"])
-            )
+            bench = benchmark_estudiante_cache(float(estudiante["horas_disponibles_dia"]))
             with st.container(border=True):
                 st.subheader("Tu perfil frente al Top 20 % de 20.000 estudiantes")
                 st.markdown(
@@ -1457,45 +1636,14 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 b2.metric("Horas promedio Top 20 %", f"{bench['horas_top20']:.1f} h / día")
                 b3.metric("Ganancia método Mixto (difícil)", f"{bench['ganancia_mixed_dificil']:+.1f} pts")
 
-            st.subheader("Simulador «¿Qué pasa si...?»")
-            st.caption(
-                "Ajusta tus hábitos y consulta el rango de nota real obtenido por estudiantes similares "
-                "en los 20.000 registros (cálculo estadístico por promedios y percentiles, sin caja negra)."
-            )
-            s1, s2 = st.columns(2)
-            horas_def = min(8.0, max(0.5, float(estudiante["horas_disponibles_dia"])))
-            sim_horas = s1.slider("Horas de estudio al día", 0.5, 8.0, horas_def, 0.5, key="sim_horas")
-            sim_asist = s2.slider("Asistencia a clases (%)", 40, 100, 85, 5, key="sim_asist")
-            s3, s4 = st.columns(2)
-            sim_sueno = s3.slider("Horas de sueño", 4.0, 10.0, 7.0, 0.5, key="sim_sueno")
-            sim_metodo = s4.selectbox(
-                "Método de estudio",
-                list(MODALIDADES),
-                index=list(MODALIDADES).index("mixed"),
-                format_func=MODALIDADES.get,
-                key="sim_metodo",
-            )
-
-            sim = analytics.simular_escenario_academico(
-                df, sim_horas, float(sim_asist), sim_sueno, sim_metodo
-            )
-            k1, k2 = st.columns(2)
-            k1.metric("Nota esperada", f"{sim['nota_esperada']:.1f} / 100")
-            k2.metric("Rango real (P25–P75)", f"{sim['p25']:.1f} – {sim['p75']:.1f}")
-            k3, k4 = st.columns(2)
-            k3.metric("Vs. promedio global", f"{sim['delta_global']:+.1f} pts")
-            k4.metric("Vs. autoestudio", f"{sim['delta_vs_autoestudio']:+.1f} pts")
-            st.caption(
-                f"Calculado sobre {sim['n_similares']:,} estudiantes reales con hábitos similares "
-                f"(promedio global del dataset: {sim['promedio_global']:.1f}).".replace(",", ".")
-            )
+            _fragmento_simulador(float(estudiante["horas_disponibles_dia"]))
 
     with tabs[1]:
-        if df is None:
+        if df is None or tablas is None:
             st.info(sin_datos)
         else:
             try:
-                r = analytics.resumen_general(df)
+                r = resumen_historico_cache()
             except Exception as exc:  # noqa: BLE001
                 r = None
                 st.info("No pudimos calcular el resumen por ahora.")
@@ -1523,44 +1671,20 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 c6.metric("Asistencia y nota", f"{r.get('corr_asistencia_nota', 0):.2f}", help="Correlación (0 a 1)")
             st.subheader("Resumen de variables analizadas")
             st.caption("Valores reales observados en los 20.000 estudiantes del estudio.")
-            etiquetas_vars = [
-                ("age", "Edad (años)", "{:.1f}"),
-                ("study_hours", "Horas de estudio al día", "{:.2f} h"),
-                ("class_attendance", "Asistencia a clases", "{:.1f} %"),
-                ("sleep_hours", "Horas de sueño por noche", "{:.1f} h"),
-                ("exam_score", "Nota del examen (0–100)", "{:.1f}"),
-            ]
-            filas_desc = []
-            for col_name, nombre_legible, fmt in etiquetas_vars:
-                if col_name in df.columns:
-                    s = df[col_name]
-                    filas_desc.append(
-                        {
-                            "Variable": nombre_legible,
-                            "Promedio": fmt.format(float(s.mean())),
-                            "Desviación": fmt.format(float(s.std())),
-                            "Mínimo": fmt.format(float(s.min())),
-                            "Mediana (50 %)": fmt.format(float(s.median())),
-                            "Máximo": fmt.format(float(s.max())),
-                        }
-                    )
-            if filas_desc:
-                st.table(pd.DataFrame(filas_desc).set_index("Variable"))
+            if not tablas["descriptiva"].empty:
+                st.table(tablas["descriptiva"])
 
     with tabs[2]:
-        if df is None:
+        if df is None or tablas is None:
             st.info(sin_datos)
         else:
             st.caption("Promedio de nota por carrera o programa.")
             mostrar_figura("graficar_rendimiento_por_curso")
             with st.expander("Ver tabla de promedios"):
-                por_curso = df.groupby("course")["exam_score"].agg(["mean", "count"]).round(2)
-                por_curso.index = [CURSOS_LEGIBLES.get(str(c).lower(), str(c)) for c in por_curso.index]
-                por_curso.index.name = "Carrera"
-                st.table(por_curso.rename(columns={"mean": "Nota promedio", "count": "Estudiantes"}).sort_values("Nota promedio", ascending=False))
+                st.table(tablas["por_curso"])
 
     with tabs[3]:
-        if df is None:
+        if df is None or tablas is None:
             st.info(sin_datos)
         else:
             st.caption(
@@ -1568,31 +1692,25 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 f"La línea punteada marca tu ritmo actual ({estudiante['horas_disponibles_dia']:g} h/día)."
             )
             try:
-                fig_ha = analytics.graficar_horas_y_asistencia(
-                    df,
-                    guardar=False,
-                    horas_usuario=float(estudiante["horas_disponibles_dia"]),
-                    oscuro=(theme.tema_actual() == "oscuro"),
+                png_ha = imagen_horas_y_asistencia(
+                    float(estudiante["horas_disponibles_dia"]), oscuro
                 )
-                st.pyplot(fig_ha)
-                plt.close(fig_ha)
+                st.image(png_ha, width="stretch")
             except Exception as exc:  # noqa: BLE001
                 st.info("Este gráfico no está disponible por ahora.")
                 st.caption(f"Detalle técnico: {exc}")
-            corr = df[["study_hours", "class_attendance", "exam_score"]].corr().round(2)
             c1, c2 = st.columns(2)
-            c1.metric("Horas de estudio y nota", f"{corr.loc['study_hours', 'exam_score']:.2f}", help="Correlación")
-            c2.metric("Asistencia y nota", f"{corr.loc['class_attendance', 'exam_score']:.2f}", help="Correlación")
+            c1.metric("Horas de estudio y nota", f"{tablas['corr_horas']:.2f}", help="Correlación")
+            c2.metric("Asistencia y nota", f"{tablas['corr_asist']:.2f}", help="Correlación")
 
     with tabs[4]:
-        if df is None:
+        if df is None or tablas is None:
             st.info(sin_datos)
         else:
             st.caption("Nota según el método de estudio y la dificultad del examen.")
             mostrar_figura("graficar_metodos_y_dificultad")
             with st.expander("Ver tabla de promedios"):
-                cruce = df.pivot_table(index="study_method", columns="exam_difficulty", values="exam_score", aggfunc="mean").round(1)
-                st.table(cruce)
+                st.table(tablas["cruce_metodos"])
 
     with tabs[5]:
         if df is None:
@@ -1612,11 +1730,12 @@ def vista_analisis(estudiante: dict[str, Any]) -> None:
                 mejor = por_franja.idxmax()
                 st.metric("Tu franja de mayor eficiencia", mejor, help=f"{por_franja.max():.1f} de 5 en promedio")
             try:
-                figura = analytics.graficar_eficiencia_horaria(
-                    sesiones, guardar=False, oscuro=(theme.tema_actual() == "oscuro")
+                firma_sesiones = tuple(
+                    (str(row["franja_horaria"]), int(row["eficiencia"]), float(row["duracion_horas"]))
+                    for _, row in sesiones.iterrows()
                 )
-                st.pyplot(figura)
-                plt.close(figura)
+                png_ef = imagen_eficiencia_horaria(firma_sesiones, oscuro)
+                st.image(png_ef, width="stretch")
             except Exception as exc:  # noqa: BLE001
                 st.info("Este gráfico no está disponible por ahora.")
                 st.caption(f"Detalle técnico: {exc}")
@@ -1653,8 +1772,9 @@ def main() -> None:
         pantalla_ingreso()
         return
 
-    barra_lateral(estudiante)
-    VISTAS[st.session_state.get("seccion", "perfil")](estudiante)
+    evaluaciones = obtener_evaluaciones(estudiante["id"])
+    barra_lateral(estudiante, evaluaciones)
+    VISTAS[st.session_state.get("seccion", "perfil")](estudiante, evaluaciones)
 
 
 main()
