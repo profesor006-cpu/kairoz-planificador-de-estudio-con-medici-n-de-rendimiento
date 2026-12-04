@@ -1,0 +1,10 @@
+services:
+  app:
+    container_name: Kronova
+    build: .
+    ports: 
+      - "8501:8501"
+
+    # Volumen para preservar base de datos, aunque el contenedor se apague
+    volumes:
+      - ./data/:/app/data
